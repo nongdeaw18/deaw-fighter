@@ -37,16 +37,16 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v49";
+const GAME_VER = "Deaw Diablo · v50";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
-const WORLD_W = 1920;
-const WORLD_H = 1080; // Exact 16:9 zoomed-out view (shows way more stage & aligns golden boundary with drainage pipe!)
-const WALK_TOP = 340;
-const WALK_BOTTOM = 1020;
-const WALK_LEFT = 120;
-const WALK_RIGHT = 1800;
+const WORLD_W = 1280;
+const WORLD_H = 720; // Exact 1:1 native 16:9 (ZERO zoom — full room visible cleanly!)
+const WALK_TOP = 240;
+const WALK_BOTTOM = 650;
+const WALK_LEFT = 76;
+const WALK_RIGHT = 1204;
 
 // Smooth Radial Light Radius / Darkness Overlay Config (easy to tweak)
 const LIGHT_INNER_RADIUS = 135; // 100% clear area radius around player (px)
@@ -651,7 +651,7 @@ function generatePropPattern(heroX, heroY) {
       isHeavy,
       idx: Math.floor(Math.random() * 10),
       r: isHeavy ? 38 : 28,
-      scale: isHeavy ? 0.92 : 0.72,
+      scale: isHeavy ? 0.68 : 0.54,
     });
     return true;
   };
@@ -2990,7 +2990,7 @@ function startArena(mode) {
     }
 
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
-    const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 0.80) }];
+    const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 0.72) }];
     for (const pr of battle.props || []) {
       const pSet = pr.isHeavy ? battle.heavyProps : battle.liftProps;
       const pImg = pSet?.list?.[pr.idx % (pSet.list.length || 1)];
@@ -3059,7 +3059,7 @@ function startArena(mode) {
       drawList.push({
         y: e.y,
         draw: () => {
-          drawUnit(e, 1);
+          drawUnit(e, 0.86);
           if (e.hp > 0 && e.role !== "boss") {
             const bw = 48 * e.scale, bx = e.x - bw / 2, by = e.y - 90 * e.scale;
             ctx.fillStyle = "rgba(0,0,0,0.68)"; ctx.fillRect(bx, by, bw, 6);
