@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v48";
+const GAME_VER = "Deaw Diablo · v49";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -2485,7 +2485,7 @@ function startArena(mode) {
       ctx.save();
       ctx.globalCompositeOperation = "screen";
       ctx.globalAlpha = Math.min(1, 0.58 + ramp * 0.42);
-      ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.62 - 8 + wobbleY, cw, ch);
+      ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.56 + 4 + wobbleY, cw, ch);
       ctx.restore();
     } else if (u === hero && hero.isCharging && auraSheet) {
       const r1 = auraSheet.rowsOut[1];
