@@ -30,13 +30,13 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=7";
+} from "./drop-catalog.js?v=8";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v24";
+const GAME_VER = "Deaw Diablo · v25";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -343,8 +343,8 @@ function computeHeroStats() {
 const sheetCache = new Map();
 const sheetPending = new Map();
 
-function loadSheet8x10(url, bgType = "white") {
-  const key = url + "::" + bgType;
+function loadSheet8x10(url, bgType = "white", cols = 8) {
+  const key = url + "::" + bgType + "::" + cols;
   if (sheetCache.has(key)) return Promise.resolve(sheetCache.get(key));
   if (sheetPending.has(key)) return sheetPending.get(key);
 
@@ -353,7 +353,6 @@ function loadSheet8x10(url, bgType = "white") {
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        const cols = 8;
         const rows = 10;
         const cw = Math.floor(img.naturalWidth / cols);
         const ch = Math.floor(img.naturalHeight / rows);
@@ -1495,7 +1494,7 @@ function startArena(mode) {
   };
 
   // Load Hero, Pet & Guardian sprite sheets + stand-power 4x1 FX strip + preload 4x2 foot aura sheets
-  loadSheet8x10(hero.cls.sheet, hero.cls.bgType).then((s) => { hero.sheet = s; });
+  loadSheet8x10(hero.cls.sheet, hero.cls.bgType, hero.cls.cols || 8).then((s) => { hero.sheet = s; });
   loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, "white").then((s) => { battle.guardianSheet = s; });
   if (battle.petUnit && hStats.pet?.sheet) {
     loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; });
@@ -1530,7 +1529,7 @@ function startArena(mode) {
       animT: i * 0.4,
       sheet: null,
     };
-    loadSheet8x10(allyCls.sheet, allyCls.bgType).then((s) => { allyObj.sheet = s; });
+    loadSheet8x10(allyCls.sheet, allyCls.bgType, allyCls.cols || 8).then((s) => { allyObj.sheet = s; });
     battle.allies.push(allyObj);
   }
   battle.ally = battle.allies[0] || null;
