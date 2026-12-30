@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v53";
+const GAME_VER = "Deaw Diablo · v54";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -980,6 +980,7 @@ function renderModeSelect() {
   root.querySelector("#aa-mode-back").onclick = renderLogin;
   root.querySelectorAll("[data-pick-mode]").forEach((btn) => {
     btn.onclick = () => {
+      tryFullscreen(false);
       selectedMode = btn.dataset.pickMode;
       if (selectedMode === "solo") renderPrepHub();
       else renderTeamSetup();
@@ -1539,6 +1540,7 @@ function renderPrepHub() {
 /* ==================== SCREEN 4: REAL-TIME 2.5D ACTION ARENA ==================== */
 function startArena(mode) {
   stopLoop();
+  tryFullscreen(false);
   if (!profile.lockedHero) {
     profile.lockedHero = true;
     saveProfile();
@@ -2779,12 +2781,38 @@ function startArena(mode) {
           continue;
         }
 
+        // Enemy soft separation (prevents stacking into one blob!)
+        for (let j = i - 1; j >= 0; j--) {
+          const o = battle.enemies[j];
+          if (!o || o.hp <= 0) continue;
+          const sx = e.x - o.x, sy = e.y - o.y;
+          const sd = Math.hypot(sx, sy);
+          if (sd > 0 && sd < 42) {
+            const push = (42 - sd) * 0.25;
+            e.x += (sx / sd) * push;
+            e.y += (sy / sd) * push;
+            o.x -= (sx / sd) * push;
+            o.y -= (sy / sd) * push;
+          }
+        }
+
         const dx = hero.x - e.x, dy = hero.y - e.y, d = Math.hypot(dx, dy) || 1;
         e.facing = dx >= 0 ? 1 : -1;
 
-        if (d > e.range) {
-          e.x += (dx / d) * e.speed * dt;
-          e.y += (dy / d) * e.speed * 0.78 * dt;
+        if (e.archetype === "ranged" && d < 165) {
+          // Kite backward to maintain safe shooting distance!
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x - (dx / d) * e.speed * 0.9 * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y - (dy / d) * e.speed * 0.72 * dt));
+          if (e.stateTimer <= 0) e.state = "walk";
+        } else if (e.archetype === "aoe" && d < 210 && e.atkCd > 0.4) {
+          // Strafe / orbit outside while preparing AoE!
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (-dy / d) * e.speed * 0.65 * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (dx / d) * e.speed * 0.52 * dt));
+          if (e.stateTimer <= 0) e.state = "walk";
+        } else if (d > e.range) {
+          const flank = e.archetype === "melee" ? Math.sin(e.animT * 1.4 + i) * 0.22 : 0;
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + ((dx / d) - (dy / d) * flank) * e.speed * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + ((dy / d) + (dx / d) * flank) * e.speed * 0.78 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
         } else if (e.atkCd <= 0) {
           if (e.archetype === "melee") {
@@ -2890,13 +2918,13 @@ function startArena(mode) {
         if (battle.popups[i].life <= 0) battle.popups.splice(i, 1);
       }
 
-      // Portal-based Wave Progression (defeat all enemies -> portal spawns randomly -> walk in to change stage!)
+      // Horde x5 Wave Progression (18-20 alive at LV.1 scaling to 30 max, pack spawns, Conqueror Flag on clear!)
       if (mode === "boss" || mode === "pvp") {
         if (battle.enemies.filter((e) => e.hp > 0).length === 0) finishBattle(true);
       } else {
         battle.elapsed += dt;
         const aliveCount = battle.enemies.filter((e) => e.hp > 0).length;
-        const waveGoal = battle.dangerTier * 12;
+        const waveGoal = 45 + (battle.dangerTier - 1) * 15;
 
         // If wave kill goal reached, stop spawning & wait until remaining enemies are cleared
         if (battle.kills >= waveGoal) {
@@ -2908,24 +2936,29 @@ function startArena(mode) {
             showBanner("🚩 จงค้นหาธงผู้พิชิต!", true);
           }
         } else {
-          const targetAlive = Math.min(13, 4 + Math.floor(battle.dangerTier * 0.85) + (mode === "coop" ? 1 : 0));
+          const targetAlive = Math.min(30, 18 + (battle.dangerTier - 1) * 4 + (mode === "coop" ? 2 : 0));
           battle.spawnTimer -= dt;
           if (aliveCount < targetAlive && battle.spawnTimer <= 0) {
-            battle.spawnTimer = Math.max(0.55, 1.65 - battle.dangerTier * 0.08);
-            const coopBoost = mode === "coop" ? 1.3 : 1.0;
+            battle.spawnTimer = Math.max(0.45, 1.0 - battle.dangerTier * 0.08);
+            const coopBoost = mode === "coop" ? 1.25 : 1.0;
             const hpScale = (1 + (battle.dangerTier - 1) * 0.16) * coopBoost;
             const atkScale = 1 + (battle.dangerTier - 1) * 0.1;
             const pool = battle.dangerTier <= 1
-              ? ENEMY_ROSTER.filter((e) => e.role === "mob" && e.line === "normal")
+              ? ENEMY_ROSTER.filter((e) => e.role === "mob")
               : ENEMY_ROSTER.filter((e) => e.role === "mob");
-            const tpl = pool[Math.floor(Math.random() * pool.length)];
-            const ang = Math.random() * Math.PI * 2;
-            const dist = Math.max(hero.visionRadius + 90, 420) + Math.random() * 140;
-            const sx = Math.max(WALK_LEFT + 20, Math.min(WALK_RIGHT - 20, hero.x + Math.cos(ang) * dist));
-            const sy = Math.max(WALK_TOP + 20, Math.min(WALK_BOTTOM - 20, hero.y + Math.sin(ang) * dist * 0.72));
-            const vr = Math.random();
-            const vKey = battle.dangerTier >= 2 && vr > 0.88 ? "elite" : vr > 0.7 ? "champion" : "normal";
-            spawnEnemy(tpl, hpScale, atkScale, sx, sy, vKey);
+            const packSize = Math.min(targetAlive - aliveCount, 3 + Math.floor(Math.random() * 2));
+            const baseAng = Math.random() * Math.PI * 2;
+            const baseDist = Math.max(hero.visionRadius + 70, 380) + Math.random() * 180;
+            const packX = Math.max(WALK_LEFT + 80, Math.min(WALK_RIGHT - 80, hero.x + Math.cos(baseAng) * baseDist));
+            const packY = Math.max(WALK_TOP + 80, Math.min(WALK_BOTTOM - 80, hero.y + Math.sin(baseAng) * baseDist * 0.72));
+            for (let k = 0; k < packSize; k++) {
+              const tpl = pool[Math.floor(Math.random() * pool.length)];
+              const sx = Math.max(WALK_LEFT + 30, Math.min(WALK_RIGHT - 30, packX + (Math.random() - 0.5) * 140));
+              const sy = Math.max(WALK_TOP + 30, Math.min(WALK_BOTTOM - 30, packY + (Math.random() - 0.5) * 110));
+              const vr = Math.random();
+              const vKey = battle.dangerTier >= 2 && vr > 0.88 ? "elite" : vr > 0.72 ? "champion" : "normal";
+              spawnEnemy(tpl, hpScale, atkScale, sx, sy, vKey);
+            }
           }
           if (battle.kills >= battle.nextBossKill) {
             battle.nextBossKill += 32 + battle.dangerTier * 4;

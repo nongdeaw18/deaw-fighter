@@ -539,6 +539,18 @@ html, body {
   color: #fde047; font-size: 12px; font-weight: 900;
 }
 
+/* Portrait phone prompt — forces horizontal landscape play cleanly */
+@media (orientation: portrait) and (max-width: 900px) {
+  body::after {
+    content: "📱 กรุณาหมุนหน้าจอมือถือเป็นแนวนอน เพื่อเล่นเต็มจอ";
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(5, 8, 18, 0.96);
+    color: #fde047; font-size: 18px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 24px;
+  }
+}
+
 @media (max-height: 520px) {
   .aa-login-logo { height: 64px; }
   .aa-login-split { width: min(96%, 820px); max-height: 78%; gap: 8px; }
