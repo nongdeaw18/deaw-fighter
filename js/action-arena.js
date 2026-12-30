@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v42";
+const GAME_VER = "Deaw Diablo · v43";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -138,6 +138,7 @@ function defaultProfile() {
     tickets: 1,
     heroClass: "fighter",
     guardianId: "math",
+    lockedHero: false,
     ownedGear: {
       n_w_tank_1: 0,
       n_w_fighter_1: 0,
@@ -1129,21 +1130,23 @@ function renderPrepHub() {
 
   let bodyHtml = "";
   if (prepTab === "hero") {
+    const isLocked = Boolean(profile.lockedHero);
     bodyHtml = `
-      <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">1) เลือกฮีโร่ (1 ตัว — ธาตุเลือกจากหินในสหกรณ์)</div>
+      ${isLocked ? `<div style="padding:7px 12px;margin-bottom:8px;border-radius:10px;background:rgba(120,53,15,0.55);border:1.5px solid #f59e0b;color:#fde68a;font-size:11.5px;font-weight:900;text-align:center;">🔒 ล็อกแล้ว — เลือกฮีโร่และครูผู้พิทักษ์ได้ครั้งเดียวตอนเริ่มเกม (แต่งตัว/ตีบวก/เปลี่ยนหินธาตุได้ตลอด!)</div>` : ""}
+      <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">1) เลือกฮีโร่ (1 ตัว — ธาตุเลือกจากหินในสหกรณ์)${isLocked ? " 🔒" : ""}</div>
       <div class="aa-cards-4" style="margin-bottom:10px;">
         ${HERO_CLASSES.map((c) => `
-          <button type="button" class="aa-choice-card ${profile.heroClass === c.id ? "selected" : ""}" data-pick-cls="${c.id}">
+          <button type="button" class="aa-choice-card ${profile.heroClass === c.id ? "selected" : ""}" data-pick-cls="${c.id}" ${isLocked && profile.heroClass !== c.id ? `disabled style="opacity:0.42;cursor:not-allowed;"` : ""}>
             <img src="${esc(c.portrait)}" alt="${esc(c.name)}">
             <div class="aa-choice-title">${c.icon} ${c.name}</div>
             <div class="aa-choice-sub">HP ${c.hp} · ATK ${c.atk} · DEF ${c.def}<br>ระยะ ${c.atkRange} · มอง ${c.visionRadius}</div>
           </button>
         `).join("")}
       </div>
-      <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">2) เลือกครูผู้พิทักษ์ (1 ตัว)</div>
+      <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">2) เลือกครูผู้พิทักษ์ (1 ตัว)${isLocked ? " 🔒" : ""}</div>
       <div class="aa-cards-4">
         ${GUARDIAN_LIST.map((gu) => `
-          <button type="button" class="aa-choice-card ${profile.guardianId === gu.id ? "selected" : ""}" data-pick-guard="${gu.id}">
+          <button type="button" class="aa-choice-card ${profile.guardianId === gu.id ? "selected" : ""}" data-pick-guard="${gu.id}" ${isLocked && profile.guardianId !== gu.id ? `disabled style="opacity:0.42;cursor:not-allowed;"` : ""}>
             <img src="${esc(gu.portrait)}" alt="${esc(gu.name)}" style="width:clamp(48px,10.5vh,68px);height:clamp(48px,10.5vh,68px);object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.75));">
             <div class="aa-choice-title">${esc(gu.name)}</div>
             <div class="aa-choice-sub">✦ ${esc(gu.skill)}</div>
@@ -1382,6 +1385,7 @@ function renderPrepHub() {
   });
   root.querySelectorAll("[data-pick-cls]").forEach((b) => {
     b.onclick = () => {
+      if (profile.lockedHero) { showToast("🔒 ล็อกแล้ว — เปลี่ยนฮีโร่ไม่ได้"); return; }
       const next = b.dataset.pickCls;
       profile.heroClass = next;
       const curInst = getEquippedInst("weapon");
@@ -1398,7 +1402,10 @@ function renderPrepHub() {
     };
   });
   root.querySelectorAll("[data-pick-guard]").forEach((b) => {
-    b.onclick = () => { profile.guardianId = b.dataset.pickGuard; saveProfile(); renderPrepHub(); };
+    b.onclick = () => {
+      if (profile.lockedHero) { showToast("🔒 ล็อกแล้ว — เปลี่ยนครูผู้พิทักษ์ไม่ได้"); return; }
+      profile.guardianId = b.dataset.pickGuard; saveProfile(); renderPrepHub();
+    };
   });
   root.querySelectorAll("[data-wstone]").forEach((b) => {
     b.onclick = () => { profile.weaponStone = b.dataset.wstone; saveProfile(); renderPrepHub(); };
@@ -1505,6 +1512,10 @@ function renderPrepHub() {
 /* ==================== SCREEN 4: REAL-TIME 2.5D ACTION ARENA ==================== */
 function startArena(mode) {
   stopLoop();
+  if (!profile.lockedHero) {
+    profile.lockedHero = true;
+    saveProfile();
+  }
   const hStats = computeHeroStats();
   const guardian = getGuardianById(profile.guardianId);
   const initStage = pickRandomStage("");
