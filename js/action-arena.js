@@ -37,16 +37,16 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v51";
+const GAME_VER = "Deaw Diablo · v52";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
-const WORLD_W = 1280;
-const WORLD_H = 720; // Exact 1:1 native 16:9 (ZERO zoom — full room visible cleanly!)
-const WALK_TOP = 240;
-const WALK_BOTTOM = 650;
-const WALK_LEFT = 76;
-const WALK_RIGHT = 1204;
+const WORLD_W = 2560;
+const WORLD_H = 1440; // Exact 2x2 grid of native 1280x720 stage tiles (HUGE map, ZERO zoom/stretch!)
+const WALK_TOP = 160;
+const WALK_BOTTOM = 1320;
+const WALK_LEFT = 120;
+const WALK_RIGHT = 2440;
 
 // Smooth Radial Light Radius / Darkness Overlay Config (easy to tweak)
 const LIGHT_INNER_RADIUS = 135; // 100% clear area radius around player (px)
@@ -2942,17 +2942,25 @@ function startArena(mode) {
     }
     ctx.translate(-camX, -camY);
 
-    // Draw single clean full-world 16:9 stage background with random horizontal/vertical flip
+    // Draw LARGE 2x2 grid of exact native 1280x720 stage tiles (ZERO zoom / ZERO stretch!)
     const bgSrc = battle.bgSrc || SEAMLESS_BG_TILE || STAGE_BGS[0];
     const bgImg = loadSimpleImg(bgSrc);
     if (bgImg?.complete && bgImg.naturalWidth > 0) {
-      ctx.save();
-      const fx = Boolean(battle.bgFlipX);
-      const fy = Boolean(battle.bgFlipY);
-      ctx.translate(fx ? WORLD_W : 0, fy ? WORLD_H : 0);
-      ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
-      ctx.drawImage(bgImg, 0, 0, WORLD_W, WORLD_H);
-      ctx.restore();
+      const tileW = ARENA_W;
+      const tileH = ARENA_H;
+      for (let ty = 0; ty < 2; ty++) {
+        for (let tx = 0; tx < 2; tx++) {
+          ctx.save();
+          const fx = (tx % 2 === 1) !== Boolean(battle.bgFlipX);
+          const fy = (ty % 2 === 1) !== Boolean(battle.bgFlipY);
+          const dx = tx * tileW;
+          const dy = ty * tileH;
+          ctx.translate(dx + (fx ? tileW : 0), dy + (fy ? tileH : 0));
+          ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
+          ctx.drawImage(bgImg, 0, 0, tileW, tileH);
+          ctx.restore();
+        }
+      }
     }
     // Soft glowing arena boundary line (instead of flat box)
     ctx.save();
