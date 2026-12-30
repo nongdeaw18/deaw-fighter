@@ -33,10 +33,11 @@ import {
 } from "./drop-catalog.js?v=10";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
+import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=1";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v27";
+const GAME_VER = "Deaw Diablo · v28";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -687,6 +688,9 @@ function showToast(msg) {
 
 const RALLY_COOLDOWN_PVE = 45;
 const RALLY_COOLDOWN_PVP = 60;
+const roomMgr = createRoomManager();
+let lastSeenRallyAt = 0;
+let roomSyncTimer = 0;
 let coopTeamSize = 2;
 let bossTeamSize = 1;
 let rallyCd = 0;
@@ -966,19 +970,87 @@ function renderTeamSetup() {
         <img class="aa-bg" src="${STAGE_BGS[1]}" alt="">
         <div class="aa-ver-badge">${GAME_VER}</div>
         <div class="aa-overlay">
-          <section class="aa-wood-panel aa-mode-panel" style="max-width:720px;">
-            <h2 class="aa-mode-title">${modeInfo.icon} ตั้งค่าทีม — ${modeInfo.name}</h2>
+          <section class="aa-wood-panel aa-mode-panel" style="max-width:780px;gap:10px;">
+            <h2 class="aa-mode-title">${modeInfo.icon} ตั้งค่าทีม & ห้องออนไลน์ — ${modeInfo.name}</h2>
             ${body}
-            <div style="display:flex;align-items:center;gap:14px;margin-top:10px;">
+            <div style="width:100%;padding:10px 14px;border-radius:12px;background:rgba(2,6,23,0.74);border:1.5px solid rgba(250,204,21,0.42);display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                <b style="color:#fde047;font-size:12px;">🌐 ห้องเล่นกับเพื่อน (${isOnlineConfigured() ? "🔥 Firebase ออนไลน์" : "🧪 หลายแท็บ/AI"})</b>
+                ${roomMgr.getCode() ? `<span class="aa-pill-money" style="padding:3px 12px;font-size:11px;">รหัสห้อง: ${esc(roomMgr.getCode())}</span>` : ""}
+              </div>
+              ${roomMgr.getCode() && roomMgr.getRoom() ? `
+                <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+                  ${Object.values(roomMgr.getRoom().members || {}).map((m) => `
+                    <div style="padding:5px 10px;border-radius:8px;background:rgba(30,41,59,0.92);border:1px solid ${m.id === roomMgr.getRoom().hostId ? "#fde047" : "#38bdf8"};font-size:11px;font-weight:800;color:#fef3c7;">
+                      ${m.id === roomMgr.getRoom().hostId ? "👑 " : "🧑 "}${esc(m.name || "ผู้เล่น")} (${esc(m.clsName || "นักสู้")})
+                    </div>
+                  `).join("")}
+                </div>
+                <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                  <button type="button" id="aa-room-copy" class="aa-act-btn amber">📋 คัดลอกลิงก์เชิญ</button>
+                  <button type="button" id="aa-room-leave" class="aa-act-btn purple">ออกห้อง</button>
+                </div>
+                <small style="color:#94a3b8;text-align:center;">* ถ้าเพื่อนเข้าไม่ครบจำนวนทีม ระบบจะเติมบอท AI ให้อัตโนมัติตอนเริ่มสู้</small>
+              ` : `
+                <div style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;">
+                  <button type="button" id="aa-room-create" class="aa-act-btn green">➕ สร้างห้องใหม่</button>
+                  <input id="aa-room-code-in" maxlength="6" value="${esc(getInviteCodeFromUrl())}" placeholder="รหัสห้อง 4 หลัก" style="width:130px;padding:6px 10px;border-radius:8px;border:1.5px solid #92400e;background:#0f172a;color:#fef3c7;font-weight:900;text-align:center;">
+                  <button type="button" id="aa-room-join" class="aa-act-btn">🔑 เข้าห้อง</button>
+                </div>
+              `}
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;margin-top:4px;">
               <button type="button" id="aa-team-back" class="aa-img-btn aa-btn-back" style="width:120px;height:42px;">กลับ</button>
-              <button type="button" id="aa-team-next" class="aa-img-btn aa-btn-green" style="width:168px;height:44px;">ถัดไป → แต่งตัว</button>
+              <button type="button" id="aa-team-next" class="aa-img-btn aa-btn-green" style="width:176px;height:44px;">${roomMgr.getCode() ? "เริ่มเตรียมตัวเข้าห้อง!" : "ถัดไป → แต่งตัว"}</button>
             </div>
           </section>
         </div>
       </div>
     </div>
   `;
-  root.querySelector("#aa-team-back").onclick = renderModeSelect;
+  const makePlayerPayload = () => {
+    const cls = getClassById(profile.heroClass);
+    return { name: profile.name || "ผู้เล่น", clsId: cls.id, clsName: cls.name, guardianId: profile.guardianId, maxHp: computeHeroStats().maxHp };
+  };
+  roomMgr.onChange((rm) => {
+    if (!rm) return;
+    if (rm.status === "started" && !roomMgr.getIsHost() && !battle) {
+      selectedMode = rm.mode || selectedMode;
+      startArena(selectedMode);
+    } else if (root.querySelector("#aa-room-copy") || root.querySelector("#aa-room-create")) {
+      renderTeamSetup();
+    }
+  });
+  root.querySelector("#aa-room-create")?.addEventListener("click", async () => {
+    try {
+      const maxP = selectedMode === "coop" ? coopTeamSize : selectedMode === "boss" ? bossTeamSize : pvpAllyCount + pvpEnemyCount;
+      const rm = await roomMgr.create({ mode: selectedMode, maxPlayers: maxP, player: makePlayerPayload() });
+      showToast(`✅ สร้างห้อง ${rm.code} แล้ว!`);
+      renderTeamSetup();
+    } catch (err) {
+      showToast(`⚠️ ${err.message}`);
+    }
+  });
+  root.querySelector("#aa-room-join")?.addEventListener("click", async () => {
+    const code = root.querySelector("#aa-room-code-in")?.value || "";
+    try {
+      const rm = await roomMgr.join({ code, player: makePlayerPayload() });
+      selectedMode = rm.mode || selectedMode;
+      showToast(`🎉 เข้าห้อง ${rm.code} สำเร็จ!`);
+      renderTeamSetup();
+    } catch (err) {
+      showToast(`⚠️ ${err.message}`);
+    }
+  });
+  root.querySelector("#aa-room-copy")?.addEventListener("click", async () => {
+    const url = buildInviteUrl(roomMgr.getCode());
+    try { await navigator.clipboard.writeText(url); showToast("📋 คัดลอกลิงก์เชิญแล้ว!"); } catch { showToast(`รหัสห้อง: ${roomMgr.getCode()}`); }
+  });
+  root.querySelector("#aa-room-leave")?.addEventListener("click", async () => {
+    await roomMgr.leave();
+    renderTeamSetup();
+  });
+  root.querySelector("#aa-team-back").onclick = async () => { await roomMgr.leave(); renderModeSelect(); };
   root.querySelector("#aa-team-next").onclick = renderPrepHub;
   root.querySelectorAll("[data-set-coop]").forEach((b) => { b.onclick = () => { coopTeamSize = Number(b.dataset.setCoop); renderTeamSetup(); }; });
   root.querySelectorAll("[data-set-boss]").forEach((b) => { b.onclick = () => { bossTeamSize = Number(b.dataset.setBoss); renderTeamSetup(); }; });
@@ -2242,6 +2314,7 @@ function startArena(mode) {
       rallyTriggered = true;
       rallyCount = 3.0;
       rallyBtn.classList.add("counting");
+      if (roomMgr.getCode()) roomMgr.triggerRally();
       showBanner("🔥 รวมพล! 3...", true);
     };
   }
@@ -2396,6 +2469,23 @@ function startArena(mode) {
       if (battle.bannerTimer > 0) {
         battle.bannerTimer -= dt;
         if (battle.bannerTimer <= 0) root.querySelector("#aa-wave-banner")?.classList.remove("show");
+      }
+
+      // Online Room Rally & Position Sync
+      if (roomMgr.getCode()) {
+        const rm = roomMgr.getRoom();
+        if (rm?.rallyAt && rm.rallyAt > lastSeenRallyAt && !rallyTriggered && rallyCd <= 0) {
+          lastSeenRallyAt = rm.rallyAt;
+          rallyTriggered = true;
+          rallyCount = 3.0;
+          root.querySelector("#btn-act-rally")?.classList.add("counting");
+          showBanner("🔥 เพื่อนกดรวมพล! 3...", true);
+        }
+        roomSyncTimer += dt;
+        if (roomSyncTimer >= 0.2) {
+          roomSyncTimer = 0;
+          roomMgr.syncHero({ x: Math.round(hero.x), y: Math.round(hero.y), state: hero.state, facing: hero.facing, hp: Math.ceil(hero.hp) });
+        }
       }
 
       // Team Rally Countdown & Full-Arena Simultaneous Skill!
