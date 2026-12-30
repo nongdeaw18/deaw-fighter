@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v32";
+const GAME_VER = "Deaw Diablo · v33";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -503,6 +503,53 @@ function loadPowerStrip4x1(url) {
   powerStripPending.set(url, prom);
   return prom;
 }
+
+/* ==================== COMBAT FX GRID LOADER (WHITE BG AUTO-KEY) ==================== */
+const fxGridCache = new Map();
+function loadCombatFxGrid(url, cols = 4, rows = 1) {
+  const key = `${url}::${cols}x${rows}`;
+  if (fxGridCache.has(key)) return Promise.resolve(fxGridCache.get(key));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const cw = Math.floor(img.naturalWidth / cols);
+        const ch = Math.floor(img.naturalHeight / rows);
+        const rowsOut = [];
+        for (let r = 0; r < rows; r++) {
+          const rowFrames = [];
+          for (let c = 0; c < cols; c++) {
+            const cv = document.createElement("canvas");
+            cv.width = cw; cv.height = ch;
+            const cctx = cv.getContext("2d", { willReadFrequently: true });
+            cctx.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
+            const id = cctx.getImageData(0, 0, cw, ch);
+            const d = id.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const rr = d[i], gg = d[i + 1], bb = d[i + 2];
+              const minC = Math.min(rr, gg, bb);
+              const maxC = Math.max(rr, gg, bb);
+              if (minC > 224 && maxC - minC < 26) d[i + 3] = 0;
+              else if (minC > 195 && maxC - minC < 30) d[i + 3] = Math.round(d[i + 3] * Math.max(0, (228 - minC) / 33));
+            }
+            cctx.putImageData(id, 0, 0);
+            rowFrames.push(cv);
+          }
+          rowsOut.push(rowFrames);
+        }
+        const out = { rowsOut, w: cw, h: ch };
+        fxGridCache.set(key, out);
+        resolve(out);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+const ELEM_FX_ROW = { fire: 0, wind: 1, earth: 2, water: 3, light: 4, dark: 5 };
 
 /* ==================== 5x2 SCHOOL PROP SHEET LOADER (WHITE BG KEY) ==================== */
 const propCache = new Map();
@@ -1692,6 +1739,10 @@ function startArena(mode) {
   if (guardian.powerFx) loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; });
   loadProps5x2("./assets/props/heavy-5x2.png").then((s) => { if (battle) battle.heavyProps = s; });
   loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; });
+  loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; });
+  loadCombatFxGrid("./assets/effects/combat/paper-plane-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPlane = s; });
+  loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
+  loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
@@ -2083,7 +2134,7 @@ function startArena(mode) {
       hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x + dx * lunge));
       hero.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, hero.y + dy * lunge * 0.6));
       const range = hero.atkRange * (charged ? 1.4 : 1);
-      battle.slashFx.push({ x: hero.x + dx * 34, y: hero.y - 38, r: range * 0.72, color: charged ? "#fde047" : hero.cls.color, life: 0.18, maxLife: 0.18 });
+      battle.slashFx.push({ x: hero.x + dx * 44, y: hero.y - 38, r: range * 0.72, facing: dx >= 0 ? 1 : -1, life: 0.24, maxLife: 0.24 });
       for (const e of battle.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - hero.x, e.y - hero.y) <= range + 22 * e.scale) {
@@ -2109,6 +2160,7 @@ function startArena(mode) {
     hero.invuln = 0.28;
     hero.state = "dash";
     hero.stateTimer = 0.24;
+    battle.slashFx.push({ x: hero.x - hero.dashDirX * 26, y: hero.y - 34, r: 58, facing: hero.dashDirX >= 0 ? 1 : -1, life: 0.22, maxLife: 0.22 });
   };
 
   const triggerJump = () => {
@@ -2374,16 +2426,7 @@ function startArena(mode) {
     const sc = (u.scale || 1) * scaleExtra;
     const drawY = u.y - (u.z || 0);
 
-    // Champion / Elite / Boss ground aura ring
-    if (u !== hero && u.variant?.aura && u.hp > 0) {
-      ctx.save();
-      ctx.strokeStyle = u.variant.aura;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(u.x, u.y + 4, 38 * sc, 14 * sc, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
+    // Champion / Elite / Boss ground aura ring removed (no Canvas circle rings around characters)
 
     // Ground shadow
     ctx.fillStyle = "rgba(0,0,0,0.34)";
@@ -2711,7 +2754,7 @@ function startArena(mode) {
         tg.t -= dt;
         if (tg.t <= 0) {
           if (tg.type === "circle") {
-            battle.slashFx.push({ x: tg.x, y: tg.y, r: tg.r, color: "#ef4444", life: 0.28, maxLife: 0.28 });
+            battle.slashFx.push({ x: tg.x, y: tg.y, r: tg.r, isEnemy: true, facing: 1, life: 0.28, maxLife: 0.28 });
             if (hero.z < 36 && Math.hypot(hero.x - tg.x, hero.y - tg.y) <= tg.r) {
               hurtHero(tg.dmg, tg.el, tg.line, 0);
             }
@@ -2862,40 +2905,7 @@ function startArena(mode) {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Telegraphs (drawn normally; smooth darkness overlay handles gradual reveal)
-    for (const tg of battle.telegraphs) {
-      const prog = Math.min(1, 1 - tg.t / tg.maxT);
-      if (tg.type === "circle") {
-        ctx.save();
-        ctx.fillStyle = `rgba(239,68,68,${0.12 + prog * 0.22})`;
-        ctx.beginPath(); ctx.ellipse(tg.x, tg.y, tg.r, tg.r * 0.56, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#fca5a5"; ctx.lineWidth = 2.5; ctx.stroke();
-        // Expanding inner danger fill ring
-        ctx.strokeStyle = "rgba(254,202,202,0.85)"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(tg.x, tg.y, tg.r * prog, tg.r * 0.56 * prog, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      } else {
-        ctx.save();
-        ctx.strokeStyle = `rgba(239,68,68,${0.25 + prog * 0.35})`;
-        ctx.lineWidth = 26;
-        ctx.beginPath(); ctx.moveTo(tg.x, tg.y); ctx.lineTo(tg.x + tg.dx * tg.len, tg.y + tg.dy * tg.len); ctx.stroke();
-        ctx.strokeStyle = "rgba(254,202,202,0.85)";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([14, 10]);
-        ctx.beginPath(); ctx.moveTo(tg.x, tg.y); ctx.lineTo(tg.x + tg.dx * tg.len, tg.y + tg.dy * tg.len); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    }
-
-    // Smooth dashed vision radius ring (helps player feel Archer vs Tank vision!)
-    ctx.save();
-    ctx.setLineDash([12, 16]);
-    ctx.strokeStyle = battle.isNight ? "rgba(250,204,21,0.34)" : "rgba(255,255,255,0.14)";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(hero.x, hero.y, vis, vis * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+    // Charge telegraph lines & vision circle removed per user request (clean real-FX combat!)
 
     // Loots on ground — bobbing + tier glow (revealed naturally by light radius)
     const bob = Math.sin(ts * 0.006) * 4;
@@ -3041,21 +3051,22 @@ function startArena(mode) {
       ctx.drawImage(battle.petFx.img, battle.petFx.x - 28, battle.petFx.y - 52, 56, 56);
     }
 
-    // Glowing Slash / Shockwave Ring FX (crisp ring + inner flash instead of flat blob)
+    // Real-image Melee Slash / Punch Arc FX (assets/effects/combat/*.png|jpg — zero Canvas blobs!)
     for (const fx of battle.slashFx) {
-      const a = Math.max(0, fx.life / fx.maxLife);
-      const rad = fx.r * (1.28 - a * 0.42);
-      ctx.save();
-      ctx.globalAlpha = a * 0.35;
-      ctx.fillStyle = fx.color;
-      ctx.beginPath(); ctx.arc(fx.x, fx.y, rad, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = Math.max(2, 7 * a);
-      ctx.shadowColor = fx.color;
-      ctx.shadowBlur = 18;
-      ctx.beginPath(); ctx.arc(fx.x, fx.y, rad, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
+      const prog = Math.min(0.999, Math.max(0, 1 - fx.life / fx.maxLife));
+      const set = fx.isEnemy ? (battle.fxMonsterSlash || battle.fxPunch) : battle.fxPunch;
+      const frames = set?.rowsOut?.[0];
+      if (frames?.length) {
+        const pf = frames[Math.floor(prog * frames.length)];
+        const drawW = Math.max(96, fx.r * 2.1);
+        const drawH = drawW * (set.h / Math.max(1, set.w));
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (fx.life / fx.maxLife) * 1.4);
+        ctx.translate(fx.x, fx.y);
+        ctx.scale(fx.facing != null ? fx.facing : 1, 1);
+        ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
     }
 
     // Impact Sparks & Particles
@@ -3070,25 +3081,24 @@ function startArena(mode) {
       ctx.restore();
     }
 
-    // Projectiles with glowing motion trails (revealed naturally by light radius)
+    // Real-image Projectiles: paper-plane for Archer, element-proj-4x6 for Mage/elemental!
     for (const pr of battle.projectiles) {
-      ctx.save();
-      ctx.strokeStyle = pr.color;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = pr.radius * 1.1;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(pr.x, pr.y);
-      ctx.lineTo(pr.x - pr.vx * 0.055, pr.y - pr.vy * 0.055);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.shadowColor = pr.color;
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = pr.color;
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.radius * 0.48, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      const ang = Math.atan2(pr.vy, pr.vx);
+      const eRow = pr.el && Object.hasOwn(ELEM_FX_ROW, pr.el) ? ELEM_FX_ROW[pr.el] : -1;
+      const useElem = eRow >= 0 && battle.fxElemProj?.rowsOut?.[eRow]?.length;
+      const fxSet = useElem ? battle.fxElemProj : (battle.fxPlane || battle.fxPunch);
+      const frames = useElem ? battle.fxElemProj.rowsOut[eRow] : fxSet?.rowsOut?.[0];
+      if (frames?.length) {
+        const fIdx = Math.floor(((ts * 0.012) % frames.length));
+        const pf = frames[fIdx];
+        const drawW = Math.max(56, pr.radius * 4.6);
+        const drawH = drawW * (fxSet.h / Math.max(1, fxSet.w));
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
     }
 
     ctx.restore();
