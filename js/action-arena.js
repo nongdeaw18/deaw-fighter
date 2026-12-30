@@ -74,6 +74,18 @@ const OUTDOOR_STAGES = [
 ];
 const STAGE_BGS = [...OUTDOOR_STAGES, ...INDOOR_STAGES];
 
+// Foreground frame overlays (transparent center, rendered strictly BELOW all HUD/UI/buttons!)
+const FOREGROUND_LIST = [
+  "./assets/foreground/fg-canteen-lights.png",
+  "./assets/foreground/fg-temple-flags.png",
+  "./assets/foreground/fg-street-gate.png",
+  "./assets/foreground/fg-garden-bench.png",
+];
+function pickRandomForeground(prev = "") {
+  const pool = FOREGROUND_LIST.filter((f) => f !== prev);
+  return pool[Math.floor(Math.random() * pool.length)] || FOREGROUND_LIST[0];
+}
+
 function pickRandomStage(prevSrc = "") {
   const pool = STAGE_BGS.filter((s) => s !== prevSrc);
   const src = pool[Math.floor(Math.random() * pool.length)] || STAGE_BGS[0];
@@ -1107,6 +1119,7 @@ function startArena(mode) {
   const hStats = computeHeroStats();
   const guardian = getGuardianById(profile.guardianId);
   const initStage = pickRandomStage("");
+  const initFg = pickRandomForeground("");
   const startBg = initStage.src;
   const initWeather = initStage.isOutdoor ? WEATHER_LIST[0] : WEATHER_LIST[0];
 
@@ -1116,6 +1129,7 @@ function startArena(mode) {
         <img class="aa-bg" id="aa-arena-bg" src="${startBg}" alt="">
         <canvas class="aa-canvas" id="aa-canvas" width="${ARENA_W}" height="${ARENA_H}"></canvas>
         <div class="aa-weather-layer" id="aa-weather-layer"></div>
+        <img class="aa-fg-layer" id="aa-fg-layer" src="${initFg}" alt="">
         <div class="aa-night-veil" id="aa-night-veil"></div>
 
         <!-- Top-Left Hero HUD (Real HTML/DOM + bar-dark.png) -->
@@ -1253,6 +1267,7 @@ function startArena(mode) {
     bgIsOutdoor: initStage.isOutdoor,
     bgFlipX: initStage.flipX,
     bgFlipY: initStage.flipY,
+    fgSrc: initFg,
     hero,
     guardian,
     guardianFx: null,
@@ -1342,6 +1357,9 @@ function startArena(mode) {
       battle.bgFlipY = next.flipY;
       const bgEl = root.querySelector("#aa-arena-bg");
       if (bgEl) bgEl.src = next.src;
+      battle.fgSrc = pickRandomForeground(battle.fgSrc);
+      const fgEl = root.querySelector("#aa-fg-layer");
+      if (fgEl) fgEl.src = battle.fgSrc;
       battle.weather = next.isOutdoor
         ? WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)]
         : WEATHER_LIST[0]; // clear weather indoors
