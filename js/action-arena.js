@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v55";
+const GAME_VER = "High School Fighter V.1.01 Beta";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
