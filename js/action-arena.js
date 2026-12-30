@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v46";
+const GAME_VER = "Deaw Diablo · v47";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -3248,9 +3248,9 @@ function startArena(mode) {
       ctx.font = "900 13px 'Segoe UI', Tahoma, sans-serif";
       ctx.textAlign = "center";
       ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.lineWidth = 4;
-      ctx.strokeText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 124);
+      ctx.strokeText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 196);
       ctx.fillStyle = "#fde047";
-      ctx.fillText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 124);
+      ctx.fillText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 196);
       ctx.restore();
     }
 
