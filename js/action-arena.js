@@ -54,18 +54,36 @@ const LIGHT_FLICKER_AMP = 8;    // gentle subtle breathing amplitude (px)
 // Action Wave Arena Background (drawn once cleanly at exact 16:9, zero mirroring / zero seams)
 const SEAMLESS_BG_TILE = "./assets/stages/action-courtyard.jpg";
 
-const STAGE_BGS = [
-  "./assets/stages/001.jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(24).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(25).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(26).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(27).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(28).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(29).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(30).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(31).jpeg",
-  "./assets/stages/Gemini_Generated_Image%20(32).jpeg",
+const INDOOR_STAGES = [
+  "./assets/stages/indoor/indoor-01.jpg",
+  "./assets/stages/indoor/indoor-02.jpg",
+  "./assets/stages/indoor/indoor-03.jpg",
+  "./assets/stages/indoor/indoor-04.jpg",
+  "./assets/stages/indoor/indoor-05.jpg",
+  "./assets/stages/indoor/indoor-06.jpg",
+  "./assets/stages/indoor/indoor-07.jpg",
+  "./assets/stages/indoor/indoor-08.jpg",
+  "./assets/stages/indoor/indoor-09.jpg",
+  "./assets/stages/indoor/indoor-10.jpg",
 ];
+const OUTDOOR_STAGES = [
+  "./assets/stages/outdoor/outdoor-01.jpg",
+  "./assets/stages/outdoor/outdoor-02.jpg",
+  "./assets/stages/outdoor/outdoor-03.jpg",
+  "./assets/stages/outdoor/outdoor-04.jpg",
+];
+const STAGE_BGS = [...OUTDOOR_STAGES, ...INDOOR_STAGES];
+
+function pickRandomStage(prevSrc = "") {
+  const pool = STAGE_BGS.filter((s) => s !== prevSrc);
+  const src = pool[Math.floor(Math.random() * pool.length)] || STAGE_BGS[0];
+  return {
+    src,
+    isOutdoor: src.includes("/outdoor/"),
+    flipX: Math.random() < 0.5,
+    flipY: Math.random() < 0.5,
+  };
+}
 
 const WEATHER_LIST = [
   { id: "clear", name: "แดดใส", img: "", visionMult: 1.0, spdMult: 1.0 },
@@ -1088,8 +1106,9 @@ function startArena(mode) {
   stopLoop();
   const hStats = computeHeroStats();
   const guardian = getGuardianById(profile.guardianId);
-  const startBg = STAGE_BGS[Math.floor(Math.random() * STAGE_BGS.length)];
-  const initWeather = WEATHER_LIST[0];
+  const initStage = pickRandomStage("");
+  const startBg = initStage.src;
+  const initWeather = initStage.isOutdoor ? WEATHER_LIST[0] : WEATHER_LIST[0];
 
   root.innerHTML = `
     <div class="aa-outer">
@@ -1230,6 +1249,10 @@ function startArena(mode) {
     running: true,
     isNight: false,
     weather: initWeather,
+    bgSrc: initStage.src,
+    bgIsOutdoor: initStage.isOutdoor,
+    bgFlipX: initStage.flipX,
+    bgFlipY: initStage.flipY,
     hero,
     guardian,
     guardianFx: null,
@@ -1310,24 +1333,30 @@ function startArena(mode) {
     battle.bannerTimer = 1.65;
   };
 
-  const applyEnv = (isBossWave) => {
-    if (isBossWave && battle.wave > 1) {
+  const applyEnv = (changeStage = false) => {
+    if (changeStage) {
+      const next = pickRandomStage(battle.bgSrc);
+      battle.bgSrc = next.src;
+      battle.bgIsOutdoor = next.isOutdoor;
+      battle.bgFlipX = next.flipX;
+      battle.bgFlipY = next.flipY;
       const bgEl = root.querySelector("#aa-arena-bg");
-      if (bgEl) bgEl.src = STAGE_BGS[Math.floor(Math.random() * STAGE_BGS.length)];
-      battle.weather = WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)];
-      battle.isNight = Math.random() < 0.55;
-    } else if (battle.mode === "boss") {
-      battle.weather = WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)];
-      battle.isNight = Math.random() < 0.5;
+      if (bgEl) bgEl.src = next.src;
+      battle.weather = next.isOutdoor
+        ? WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)]
+        : WEATHER_LIST[0]; // clear weather indoors
+      battle.isNight = Math.random() < (next.isOutdoor ? 0.5 : 0.35);
     }
     const wl = root.querySelector("#aa-weather-layer");
     if (wl) {
-      wl.style.backgroundImage = battle.weather.img ? `url("${battle.weather.img}")` : "none";
-      wl.style.opacity = battle.weather.img ? "0.46" : "0";
+      wl.style.backgroundImage = battle.bgIsOutdoor && battle.weather.img ? `url("${battle.weather.img}")` : "none";
+      wl.style.opacity = battle.bgIsOutdoor && battle.weather.img ? "0.46" : "0";
     }
-    root.querySelector("#aa-night-veil")?.classList.toggle("active", battle.isNight);
     const badge = root.querySelector("#hud-time-badge");
-    if (badge) badge.textContent = `${battle.isNight ? "🌙 กลางคืน" : "☀️"} ${battle.weather.name}`;
+    if (badge) {
+      const loc = battle.bgIsOutdoor ? "🌳 ภายนอก" : "🏫 ภายใน";
+      badge.textContent = `${loc} · ${battle.isNight ? "🌙" : "☀️"} ${battle.bgIsOutdoor ? battle.weather.name : "ปกติ"}`;
+    }
     // Night darkness is now rendered as a smooth hero-centered spotlight on Canvas!
     root.querySelector("#aa-night-veil")?.classList.remove("active");
   };
@@ -2207,7 +2236,9 @@ function startArena(mode) {
           battle.wave = newTier;
           const wavePill = root.querySelector("#hud-wave-pill");
           if (wavePill) wavePill.textContent = `♾️ LV.${newTier} · สังหาร ${battle.kills}`;
-          if (newTier % 3 === 0) applyEnv(true);
+          // Switch stage background (indoor / outdoor + random flipX / flipY) on EVERY wave change!
+          applyEnv(true);
+          showBanner(`🗺️ เปลี่ยนฉาก (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${newTier}`, false);
         }
         const aliveCount = battle.enemies.filter((e) => e.hp > 0).length;
         const targetAlive = Math.min(13, 4 + Math.floor(battle.dangerTier * 0.85) + (mode === "coop" ? 1 : 0));
@@ -2255,11 +2286,17 @@ function startArena(mode) {
     }
     ctx.translate(-camX, -camY);
 
-    // Draw single clean full-world 16:9 courtyard background (NO mirroring / NO repeated buildings / NO stretching)
-    const bgSrc = SEAMLESS_BG_TILE || root.querySelector("#aa-arena-bg")?.getAttribute("src") || STAGE_BGS[0];
+    // Draw single clean full-world 16:9 stage background with random horizontal/vertical flip
+    const bgSrc = battle.bgSrc || SEAMLESS_BG_TILE || STAGE_BGS[0];
     const bgImg = loadSimpleImg(bgSrc);
     if (bgImg?.complete && bgImg.naturalWidth > 0) {
+      ctx.save();
+      const fx = Boolean(battle.bgFlipX);
+      const fy = Boolean(battle.bgFlipY);
+      ctx.translate(fx ? WORLD_W : 0, fy ? WORLD_H : 0);
+      ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
       ctx.drawImage(bgImg, 0, 0, WORLD_W, WORLD_H);
+      ctx.restore();
     }
     // Soft glowing arena boundary line (instead of flat box)
     ctx.save();
