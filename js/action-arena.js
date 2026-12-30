@@ -36,7 +36,7 @@ import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v20";
+const GAME_VER = "Deaw Diablo · v21";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1376,6 +1376,19 @@ function startArena(mode) {
     guardianFx: null,
     ally: null,
     allies: [],
+    petUnit: hStats.pet ? {
+      x: hero.x - 62,
+      y: hero.y + 18,
+      facing: 1,
+      img: loadSimpleImg(hStats.pet.img),
+      name: hStats.pet.name,
+      lv: getEquippedInst("pet")?.lv || 0,
+      atkCd: 0.9,
+      hurtTimer: 0,
+      animT: 0,
+      vx: 0,
+      vy: 0,
+    } : null,
     petFx: null,
     enemies: [],
     projectiles: [],
@@ -2267,6 +2280,45 @@ function startArena(mode) {
       }
       hero.animT += dt;
 
+      // Always-present Immortal Companion Pet AI (follows hero, attacks for 25%..50% ATK, flinches on hit!)
+      const pu = battle.petUnit;
+      if (pu) {
+        pu.animT += dt;
+        pu.atkCd = Math.max(0, pu.atkCd - dt);
+        pu.hurtTimer = Math.max(0, pu.hurtTimer - dt);
+        if (pu.hurtTimer > 0) {
+          pu.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, pu.x + pu.vx * dt));
+          pu.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, pu.y + pu.vy * dt));
+          pu.vx *= 0.88; pu.vy *= 0.88;
+        } else {
+          // Check enemy proximity for playful hurt/flinch feedback (no HP loss)
+          const threat = battle.enemies.find((e) => e.hp > 0 && Math.hypot(e.x - pu.x, e.y - pu.y) < 36 * e.scale);
+          if (threat && threat.atkCd > 0.95) {
+            pu.hurtTimer = 0.6;
+            const kAng = Math.atan2(pu.y - threat.y, pu.x - threat.x);
+            pu.vx = Math.cos(kAng) * 190;
+            pu.vy = Math.sin(kAng) * 140;
+          } else {
+            const pTarget = findNearestEnemy(hero.x, hero.y, Math.min(280, getHeroVision()));
+            const destX = pTarget ? pTarget.x + (pu.x >= pTarget.x ? 34 : -34) : hero.x - hero.facing * 64;
+            const destY = pTarget ? pTarget.y + 8 : hero.y + 18;
+            const pdx = destX - pu.x, pdy = destY - pu.y, pd = Math.hypot(pdx, pdy) || 1;
+            if (pd > 12) {
+              const pSpd = pd > 160 ? 270 : 190;
+              pu.x += (pdx / pd) * pSpd * dt;
+              pu.y += (pdy / pd) * pSpd * 0.82 * dt;
+              pu.facing = pdx >= 0 ? 1 : -1;
+            }
+            if (pTarget && Math.hypot(pTarget.x - pu.x, pTarget.y - pu.y) < 58 && pu.atkCd <= 0) {
+              pu.atkCd = 1.2;
+              const petMult = 0.25 * getUpgradeMult(pu.lv); // 25% at +0, 50% at +10!
+              const petDmg = Math.max(4, Math.round(hero.atk * petMult));
+              hurtEnemy(pTarget, petDmg, hero.atkElement, hero.atkLine, false, pu.facing * 8, 0);
+            }
+          }
+        }
+      }
+
       // AI Allies (Co-op & PvP teammates)
       for (const a of battle.allies || []) {
         if (!a || a.hp <= 0) continue;
@@ -2567,6 +2619,23 @@ function startArena(mode) {
 
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
     const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 1.04) }];
+    if (battle.petUnit?.img?.complete && battle.petUnit.img.naturalWidth > 0) {
+      const pu = battle.petUnit;
+      drawList.push({
+        y: pu.y,
+        draw: () => {
+          const pBob = pu.hurtTimer > 0 ? -4 : -Math.abs(Math.sin(pu.animT * 9)) * 5;
+          ctx.save();
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.beginPath(); ctx.ellipse(pu.x, pu.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+          if (pu.hurtTimer > 0 && Math.floor(pu.hurtTimer * 18) % 2 === 0) ctx.filter = "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(4)";
+          ctx.translate(pu.x, pu.y + pBob);
+          ctx.scale(pu.facing >= 0 ? 1 : -1, 1);
+          ctx.drawImage(pu.img, -24, -44, 48, 48);
+          ctx.restore();
+        },
+      });
+    }
     for (const a of battle.allies || []) {
       if (a && a.hp > 0) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.96) });
     }
@@ -2603,12 +2672,18 @@ function startArena(mode) {
         ctx.restore();
       }
       if (gf.powerImg?.complete && gf.powerImg.naturalWidth > 0) {
+        const frames = 4;
+        const fw = Math.floor(gf.powerImg.naturalWidth / frames);
+        const fh = gf.powerImg.naturalHeight;
+        const prog = Math.min(0.999, Math.max(0, 1 - gf.life / gf.maxLife));
+        const fIdx = Math.floor(prog * frames);
         ctx.save();
-        const pScale = 1.05 + (1 - gf.life / gf.maxLife) * 0.45;
-        ctx.globalAlpha = Math.min(0.95, gf.life / 0.45);
-        ctx.translate(hero.x + hero.facing * 85, hero.y - 42);
+        ctx.globalCompositeOperation = "screen";
+        const pScale = 1.05 + prog * 0.35;
+        ctx.globalAlpha = Math.min(1, gf.life / 0.35);
+        ctx.translate(hero.x + hero.facing * 95, hero.y - 46);
         ctx.scale(hero.facing >= 0 ? pScale : -pScale, pScale);
-        ctx.drawImage(gf.powerImg, -90, -90, 180, 180);
+        ctx.drawImage(gf.powerImg, fIdx * fw, 0, fw, fh, -96, -96, 192, 192);
         ctx.restore();
       }
       ctx.restore();
