@@ -206,14 +206,14 @@ export const HERO_CLASSES = [
 
 export const GUARDIAN_LIST = [
   { id: "math", name: "ครูคณิต", skill: "สมการสายฟ้า", color: "#facc15", file: "math.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/math.png", powerFx: "./assets/teachers/stand-power/math.png", pattern: "beam", icon: "📐", power: 72, spCost: 35, radius: 190 },
-  { id: "science", name: "ครูวิทย์", skill: "ระเบิดเคมี", color: "#2dd4bf", file: "science.jpg", bgType: "black", portrait: "./assets/teachers/stands/portraits/science.png", powerFx: "./assets/teachers/stand-power/science.png", pattern: "aoe", icon: "⚗️", power: 82, spCost: 38, radius: 210 },
+  { id: "science", name: "ครูวิทย์", skill: "ระเบิดเคมี", color: "#2dd4bf", file: "science.jpg", bgType: "black", portrait: "./assets/teachers/stands/portraits/science.png", powerFx: "./assets/teachers/stand-power/science.jpg", pattern: "aoe", icon: "⚗️", power: 82, spCost: 38, radius: 210 },
   { id: "thai", name: "ครูไทย", skill: "อักษรสะกด", color: "#f472b6", file: "thai.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/thai.png", powerFx: "./assets/teachers/stand-power/thai.png", pattern: "radial", icon: "📖", power: 62, spCost: 30, radius: 180 },
   { id: "social", name: "ครูสังคม", skill: "พลังชุมชน", color: "#eab308", file: "social.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/social.png", powerFx: "./assets/teachers/stand-power/social.jpg", pattern: "roots", icon: "🌏", power: 52, spCost: 35, radius: 220, healPct: 0.25 },
   { id: "art", name: "ครูศิลปะ", skill: "พู่กันสะบัด", color: "#fb923c", file: "art.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/art.png", powerFx: "./assets/teachers/stand-power/art.png", pattern: "cone", icon: "🎨", power: 68, spCost: 32, radius: 200 },
   { id: "pe", name: "ครูพละ", skill: "พุ่งทะลวงสนาม", color: "#ef4444", file: "sport.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/sport.png", powerFx: "./assets/teachers/stand-power/sport.png", pattern: "charge", icon: "⚽", power: 85, spCost: 36, radius: 170 },
   { id: "language", name: "ครูอังกฤษ", skill: "อักษรเวท", color: "#38bdf8", file: "eng.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/eng.png", powerFx: "./assets/teachers/stand-power/eng.jpg", pattern: "homing", icon: "🇬🇧", power: 74, spCost: 34, radius: 200 },
   { id: "career", name: "ครูการงาน", skill: "เถาวัลย์เกษตร", color: "#22c55e", file: "career.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/career.png", powerFx: "./assets/teachers/stand-power/vines.png", pattern: "roots", icon: "🌿", power: 66, spCost: 32, radius: 210, healPct: 0.15 },
-  { id: "computer", name: "ครูคอม", skill: "วงจรไซเบอร์", color: "#38bdf8", file: "computer.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/computer.png", powerFx: "./assets/teachers/stand-power/computer.png", pattern: "beam", icon: "💻", power: 78, spCost: 35, radius: 200 },
+  { id: "computer", name: "ครูคอม", skill: "วงจรไซเบอร์", color: "#38bdf8", file: "computer.png", bgType: "white", portrait: "./assets/teachers/stands/portraits/computer.png", powerFx: "./assets/teachers/stand-power/computer.jpg", pattern: "beam", icon: "💻", power: 78, spCost: 35, radius: 200 },
 ];
 
 export const ELEMENTS = {

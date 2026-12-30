@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=14";
+} from "./drop-catalog.js?v=15";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v34";
+const GAME_VER = "Deaw Diablo · v35";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1743,6 +1743,7 @@ function startArena(mode) {
   loadCombatFxGrid("./assets/effects/combat/paper-plane-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPlane = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
+  loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
   battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
@@ -3081,11 +3082,24 @@ function startArena(mode) {
       ctx.restore();
     }
 
-    // Real-image Projectiles: paper-plane for Archer, element-proj-4x6 for Mage/elemental!
+    // Real-image Projectiles: element-proj-4x6 for elemental, mage-orb-4x1 for Mage, paper-plane for Archer!
     for (const pr of battle.projectiles) {
       const ang = Math.atan2(pr.vy, pr.vx);
       const eRow = pr.el && Object.hasOwn(ELEM_FX_ROW, pr.el) ? ELEM_FX_ROW[pr.el] : -1;
       const useElem = eRow >= 0 && battle.fxElemProj?.rowsOut?.[eRow]?.length;
+      if (!useElem && pr.from === "player" && hero.cls.id === "mage" && battle.fxMageOrb?.frames?.length) {
+        const mo = battle.fxMageOrb;
+        const pf = mo.frames[Math.floor((ts * 0.012) % mo.frames.length)];
+        const drawW = Math.max(76, pr.radius * 6.2);
+        const drawH = drawW * (mo.h / Math.max(1, mo.w));
+        ctx.save();
+        ctx.globalCompositeOperation = mo.blend || "screen";
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+        continue;
+      }
       const fxSet = useElem ? battle.fxElemProj : (battle.fxPlane || battle.fxPunch);
       const frames = useElem ? battle.fxElemProj.rowsOut[eRow] : fxSet?.rowsOut?.[0];
       if (frames?.length) {
