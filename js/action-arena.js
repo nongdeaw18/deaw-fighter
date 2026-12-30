@@ -30,13 +30,13 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=6";
+} from "./drop-catalog.js?v=7";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v23";
+const GAME_VER = "Deaw Diablo · v24";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -659,7 +659,7 @@ function stopLoop() {
 function renderLogin() {
   stopLoop();
   let lbTab = "solo";
-  const avatarSrc = profile.avatar || "./assets/characters/player/portraits/tank.png";
+  const avatarSrc = profile.avatar || "./assets/characters/player/portraits/fighter-new.png";
   root.innerHTML = `
     <div class="aa-outer">
       <div class="aa-stage">
