@@ -346,13 +346,13 @@ export const GEAR_CATALOG = [
   { id: "m_b_3", slot: "boots", line: "magic", tier: 3, name: "บูทดวงดาวติดปีก", sp: 32, speed: 40, price: 515, img: "./assets/drops/magic/b-starboot.png" },
   { id: "m_b_4", slot: "boots", line: "magic", tier: 4, name: "รองเท้าปีกทองเฮอร์มีส", sp: 45, speed: 58, hpRegen: 3, price: 920, img: "./assets/drops/magic/b-hermes.png" },
 
-  // === PETS (4th slot: Normal 6 + Cyber 3 + Magic 2) ===
-  { id: "pet_dog", slot: "pet", line: "normal", tier: 1, name: "เจ้าตูบผู้พิทักษ์", mode: "atk", power: 28, cd: 9, desc: "กัดศัตรูที่ใกล้สุด", price: 160, img: "./assets/pets/dog.png" },
-  { id: "pet_cat", slot: "pet", line: "normal", tier: 2, name: "เหมียวนินจา", mode: "atk", power: 38, cd: 8, desc: "พุ่งข่วนไว", price: 220, img: "./assets/pets/cat.png" },
-  { id: "pet_bird", slot: "pet", line: "normal", tier: 2, name: "นกน้อยสอดแนม", mode: "sp", power: 24, spRestore: 30, cd: 10, desc: "โฉบ + ฟื้น SP 30", price: 200, img: "./assets/pets/bird.png" },
-  { id: "pet_rabbit", slot: "pet", line: "normal", tier: 2, name: "กระต่ายใจดี", mode: "heal", power: 0, healPct: 0.25, cd: 12, desc: "ฟื้น HP +25%", price: 240, img: "./assets/pets/rabbit.png" },
-  { id: "pet_turtle", slot: "pet", line: "normal", tier: 2, name: "เต่าเกราะเหล็ก", mode: "shield", power: 20, defBuff: 8, cd: 11, desc: "เพิ่มเกราะชั่วคราว", price: 210, img: "./assets/pets/turtle.png" },
-  { id: "pet_monkey", slot: "pet", line: "normal", tier: 2, name: "จ๋อจอมป่วน", mode: "aoe", power: 34, cd: 10, desc: "ปาระเบิดรอบตัว", price: 230, img: "./assets/pets/monkey.png" },
+  // === PETS (4th slot: Normal 6 with full 8x10 sheets + Cyber 3 + Magic 2) ===
+  { id: "pet_dog", slot: "pet", line: "normal", tier: 1, name: "เจ้าตูบผู้พิทักษ์", mode: "atk", power: 28, cd: 9, desc: "กัดศัตรูที่ใกล้สุด", price: 160, img: "./assets/pets/dog.png", sheet: "./assets/pets/sheets-8x10/dog.jpg", bgType: "black" },
+  { id: "pet_cat", slot: "pet", line: "normal", tier: 2, name: "เหมียวนินจา", mode: "atk", power: 38, cd: 8, desc: "พุ่งข่วนไว", price: 220, img: "./assets/pets/cat.png", sheet: "./assets/pets/sheets-8x10/cat.jpg", bgType: "black" },
+  { id: "pet_bird", slot: "pet", line: "normal", tier: 2, name: "นกน้อยสอดแนม", mode: "sp", power: 24, spRestore: 30, cd: 10, desc: "โฉบ + ฟื้น SP 30", price: 200, img: "./assets/pets/bird.png", sheet: "./assets/pets/sheets-8x10/bird.jpg", bgType: "black" },
+  { id: "pet_rabbit", slot: "pet", line: "normal", tier: 2, name: "กระต่ายใจดี", mode: "heal", power: 0, healPct: 0.25, cd: 12, desc: "ฟื้น HP +25%", price: 240, img: "./assets/pets/rabbit.png", sheet: "./assets/pets/sheets-8x10/rabbit.jpg", bgType: "black" },
+  { id: "pet_turtle", slot: "pet", line: "normal", tier: 2, name: "เต่าเกราะเหล็ก", mode: "shield", power: 20, defBuff: 8, cd: 11, desc: "เพิ่มเกราะชั่วคราว", price: 210, img: "./assets/pets/turtle.png", sheet: "./assets/pets/sheets-8x10/turtle.jpg", bgType: "black" },
+  { id: "pet_monkey", slot: "pet", line: "normal", tier: 2, name: "จ๋อจอมป่วน", mode: "aoe", power: 34, cd: 10, desc: "ปาระเบิดรอบตัว", price: 230, img: "./assets/pets/monkey.png", sheet: "./assets/pets/sheets-8x10/monkey.jpg", bgType: "black" },
 
   { id: "pet_eye", slot: "pet", line: "cyber", tier: 2, name: "ตาโดรนสแกน", mode: "atk", power: 42, cd: 8, desc: "ยิงเลเซอร์เจาะเกราะ", price: 360, img: "./assets/drops/cyber/p-eye.png" },
   { id: "pet_drone", slot: "pet", line: "cyber", tier: 3, name: "โดรนบินรบ", mode: "aoe", power: 58, cd: 9, desc: "ยิงพลาสม่าวงกว้าง", price: 540, img: "./assets/drops/cyber/p-drone.png" },

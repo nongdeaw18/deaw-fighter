@@ -30,13 +30,13 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=5";
+} from "./drop-catalog.js?v=6";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v22";
+const GAME_VER = "Deaw Diablo · v23";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1444,10 +1444,14 @@ function startArena(mode) {
       y: hero.y + 18,
       facing: 1,
       img: loadSimpleImg(hStats.pet.img),
+      sheet: null,
+      state: "idle",
+      _lastState: "idle",
       name: hStats.pet.name,
       lv: getEquippedInst("pet")?.lv || 0,
       atkCd: 0.9,
       atkAnim: 0,
+      skillAnim: 0,
       moving: false,
       hurtTimer: 0,
       animT: 0,
@@ -1490,9 +1494,12 @@ function startArena(mode) {
     shake: 0,
   };
 
-  // Load Hero & Guardian sprite sheets + stand-power 4x1 FX strip + preload 4x2 foot aura sheets
+  // Load Hero, Pet & Guardian sprite sheets + stand-power 4x1 FX strip + preload 4x2 foot aura sheets
   loadSheet8x10(hero.cls.sheet, hero.cls.bgType).then((s) => { hero.sheet = s; });
   loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, "white").then((s) => { battle.guardianSheet = s; });
+  if (battle.petUnit && hStats.pet?.sheet) {
+    loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; });
+  }
   if (guardian.powerFx) loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; });
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
@@ -2352,9 +2359,11 @@ function startArena(mode) {
         pu.animT += dt;
         pu.atkCd = Math.max(0, pu.atkCd - dt);
         pu.atkAnim = Math.max(0, pu.atkAnim - dt);
+        pu.skillAnim = Math.max(0, (pu.skillAnim || 0) - dt);
         pu.hurtTimer = Math.max(0, pu.hurtTimer - dt);
         pu.moving = false;
         if (pu.hurtTimer > 0) {
+          pu.state = "hurt";
           pu.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, pu.x + pu.vx * dt));
           pu.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, pu.y + pu.vy * dt));
           pu.vx *= 0.88; pu.vy *= 0.88;
@@ -2362,6 +2371,7 @@ function startArena(mode) {
           const threat = battle.enemies.find((e) => e.hp > 0 && Math.hypot(e.x - pu.x, e.y - pu.y) < 36 * e.scale);
           if (threat && threat.atkCd > 0.95) {
             pu.hurtTimer = 0.6;
+            pu.state = "hurt";
             const kAng = Math.atan2(pu.y - threat.y, pu.x - threat.x);
             pu.vx = Math.cos(kAng) * 190;
             pu.vy = Math.sin(kAng) * 140;
@@ -2379,13 +2389,14 @@ function startArena(mode) {
             }
             if (pTarget && Math.hypot(pTarget.x - pu.x, pTarget.y - pu.y) < 58 && pu.atkCd <= 0) {
               pu.atkCd = 1.2;
-              pu.atkAnim = 0.28;
+              pu.atkAnim = 0.34;
               pu.facing = pTarget.x >= pu.x ? 1 : -1;
               const petMult = 0.25 * getUpgradeMult(pu.lv); // 25% at +0, 50% at +10!
               const petDmg = Math.max(4, Math.round(hero.atk * petMult));
               battle.slashFx.push({ x: pTarget.x, y: pTarget.y - 26, r: 24, color: "#fde047", life: 0.16, maxLife: 0.16 });
               hurtEnemy(pTarget, petDmg, hero.atkElement, hero.atkLine, false, pu.facing * 10, 0);
             }
+            pu.state = pu.skillAnim > 0 ? "skill" : pu.atkAnim > 0 ? "attack" : pu.moving ? (pd > 160 ? "run" : "walk") : "idle";
           }
         }
       }
@@ -2690,26 +2701,49 @@ function startArena(mode) {
 
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
     const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 1.04) }];
-    if (battle.petUnit?.img?.complete && battle.petUnit.img.naturalWidth > 0) {
+    if (battle.petUnit) {
       const pu = battle.petUnit;
       drawList.push({
         y: pu.y,
         draw: () => {
-          const isAtk = pu.atkAnim > 0;
-          const lungeX = isAtk ? pu.facing * Math.sin((pu.atkAnim / 0.28) * Math.PI) * 14 : 0;
-          const waddle = pu.moving ? Math.sin(pu.animT * 15) * 0.11 : 0;
-          const strideY = pu.moving ? -Math.abs(Math.sin(pu.animT * 15)) * 1.8 : 0;
-          const tilt = isAtk ? pu.facing * 0.24 : waddle;
-          const breathY = (!pu.moving && !isAtk) ? 1 + Math.sin(pu.animT * 3.5) * 0.025 : 1;
-          ctx.save();
-          ctx.fillStyle = "rgba(0,0,0,0.28)";
-          ctx.beginPath(); ctx.ellipse(pu.x + lungeX * 0.5, pu.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
-          if (pu.hurtTimer > 0 && Math.floor(pu.hurtTimer * 18) % 2 === 0) ctx.filter = "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(4)";
-          ctx.translate(pu.x + lungeX, pu.y + strideY);
-          if (tilt) ctx.rotate(tilt);
-          ctx.scale(pu.facing >= 0 ? 1 : -1, breathY);
-          ctx.drawImage(pu.img, -24, -44, 48, 48);
-          ctx.restore();
+          if (pu.sheet) {
+            if (pu._lastState !== pu.state) {
+              pu._lastState = pu.state;
+              if (pu.state === "attack" || pu.state === "skill" || pu.state === "hurt") pu.animT = 0;
+            }
+            const row = ROW_MAP[pu.state] ?? 0;
+            const frames = pu.sheet.framesByRow?.[row]?.length ? pu.sheet.framesByRow[row] : pu.sheet.framesByRow?.[0];
+            const fps = ROW_FPS[pu.state] ?? 8;
+            const fIdx = Math.floor(pu.animT * fps) % (frames?.length || 1);
+            const pf = frames?.[fIdx];
+            if (pf) {
+              ctx.save();
+              ctx.fillStyle = "rgba(0,0,0,0.28)";
+              ctx.beginPath(); ctx.ellipse(pu.x, pu.y + 4, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.translate(pu.x, pu.y);
+              ctx.scale(pu.facing >= 0 ? 0.56 : -0.56, 0.56);
+              ctx.drawImage(pf, -pu.sheet.w / 2, -pu.sheet.h + 14);
+              ctx.restore();
+              return;
+            }
+          }
+          if (pu.img?.complete && pu.img.naturalWidth > 0) {
+            const isAtk = pu.atkAnim > 0;
+            const lungeX = isAtk ? pu.facing * Math.sin((pu.atkAnim / 0.28) * Math.PI) * 14 : 0;
+            const waddle = pu.moving ? Math.sin(pu.animT * 15) * 0.11 : 0;
+            const strideY = pu.moving ? -Math.abs(Math.sin(pu.animT * 15)) * 1.8 : 0;
+            const tilt = isAtk ? pu.facing * 0.24 : waddle;
+            const breathY = (!pu.moving && !isAtk) ? 1 + Math.sin(pu.animT * 3.5) * 0.025 : 1;
+            ctx.save();
+            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            ctx.beginPath(); ctx.ellipse(pu.x + lungeX * 0.5, pu.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+            if (pu.hurtTimer > 0 && Math.floor(pu.hurtTimer * 18) % 2 === 0) ctx.filter = "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(4)";
+            ctx.translate(pu.x + lungeX, pu.y + strideY);
+            if (tilt) ctx.rotate(tilt);
+            ctx.scale(pu.facing >= 0 ? 1 : -1, breathY);
+            ctx.drawImage(pu.img, -24, -44, 48, 48);
+            ctx.restore();
+          }
         },
       });
     }
