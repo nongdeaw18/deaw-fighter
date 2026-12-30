@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=12";
+} from "./drop-catalog.js?v=13";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v31";
+const GAME_VER = "Deaw Diablo · v32";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1685,7 +1685,7 @@ function startArena(mode) {
 
   // Load Hero, Pet & Guardian sprite sheets + stand-power 4x1 FX strip + preload 4x2 foot aura sheets
   loadSheet8x10(hero.cls.sheet, hero.cls.bgType, hero.cls.cols || 8).then((s) => { hero.sheet = s; });
-  loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, "white").then((s) => { battle.guardianSheet = s; });
+  loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, guardian.bgType || "white").then((s) => { battle.guardianSheet = s; });
   if (battle.petUnit && hStats.pet?.sheet) {
     loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; });
   }
