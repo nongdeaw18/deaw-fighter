@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v44";
+const GAME_VER = "Deaw Diablo · v45";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -2990,7 +2990,7 @@ function startArena(mode) {
     }
 
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
-    const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 1.04) }];
+    const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 0.80) }];
     for (const pr of battle.props || []) {
       const pSet = pr.isHeavy ? battle.heavyProps : battle.liftProps;
       const pImg = pSet?.list?.[pr.idx % (pSet.list.length || 1)];
@@ -3028,7 +3028,7 @@ function startArena(mode) {
               ctx.fillStyle = "rgba(0,0,0,0.28)";
               ctx.beginPath(); ctx.ellipse(pu.x, pu.y + 4, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
               ctx.translate(pu.x, pu.y);
-              ctx.scale(pu.facing >= 0 ? 0.56 : -0.56, 0.56);
+              ctx.scale(pu.facing >= 0 ? 0.48 : -0.48, 0.48);
               ctx.drawImage(pf, -pu.sheet.w / 2, -pu.sheet.h + 14);
               ctx.restore();
               return;
@@ -3055,7 +3055,7 @@ function startArena(mode) {
       });
     }
     for (const a of battle.allies || []) {
-      if (a && a.hp > 0) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.96) });
+      if (a && a.hp > 0) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.78) });
     }
     for (const e of battle.enemies) {
       drawList.push({
