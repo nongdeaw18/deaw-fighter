@@ -50,17 +50,19 @@ export const ELITE_AFFIXES = [
 ];
 
 /**
- * Diablo 2–style Gear Affix Pool (rolled onto dropped/bought gear instances!).
+ * Diablo 2–style 10 Special Gear Affix Pool (rolled onto dropped/bought gear instances!).
  */
 export const AFFIX_POOL = [
-  { id: "atkPct", label: "ATK", min: 4, max: 14, unit: "%" },
-  { id: "crit", label: "CRIT", min: 2, max: 8, unit: "%" },
   { id: "lifesteal", label: "ดูดเลือด", min: 2, max: 6, unit: "%" },
-  { id: "hpFlat", label: "HP", min: 20, max: 75, unit: "" },
-  { id: "defFlat", label: "DEF", min: 1, max: 4, unit: "" },
-  { id: "spRegen", label: "ฟื้น SP", min: 1, max: 4, unit: "/วิ" },
-  { id: "speed", label: "ความเร็ว", min: 8, max: 26, unit: "" },
-  { id: "expPct", label: "EXP", min: 6, max: 18, unit: "%" },
+  { id: "stun", label: "สตั้น", min: 6, max: 16, unit: "%" },
+  { id: "stealth", label: "หายตัว (Dash)", min: 1, max: 2, unit: "วิ" },
+  { id: "poison", label: "ติดพิษ", min: 3, max: 8, unit: "ดาเมจ/วิ" },
+  { id: "chill", label: "สโลว์", min: 15, max: 35, unit: "%" },
+  { id: "burn", label: "เผาไหม้", min: 4, max: 10, unit: "ดาเมจ/วิ" },
+  { id: "critBurst", label: "คริติคอลระเบิด", min: 12, max: 28, unit: "%" },
+  { id: "reflect", label: "สะท้อนดาเมจ", min: 5, max: 15, unit: "%" },
+  { id: "pierce", label: "เจาะเกราะ", min: 8, max: 22, unit: "%" },
+  { id: "spRegen", label: "ฟื้น SP ไว", min: 1, max: 4, unit: "/วิ" },
 ];
 
 export function rollAffixes(tier = 1) {
@@ -110,12 +112,12 @@ export function getSalvageValue(baseItem, lv = 0) {
 export const HERO_CLASSES = [
   {
     id: "tank",
-    name: "แทงค์",
-    en: "Tank",
+    name: "นักรบ",
+    en: "Warrior",
     icon: "🛡️",
-    role: "เลือดหนา · ป้องกันสูงสุด · ยืนชนเก่ง",
-    sheet: "./assets/characters/player/sheets/tank-sheet-8x10.png",
-    portrait: "./assets/characters/player/portraits/tank.png",
+    role: "กางเกงสีน้ำตาล · เลือดหนา · ป้องกันสูงสุด · ยืนชนเก่ง",
+    sheet: "./assets/characters/player/sheets/fighter-sheet-8x10.png",
+    portrait: "./assets/characters/player/portraits/fighter.png",
     bgType: "white",
     hp: 340,
     sp: 90,
@@ -132,12 +134,12 @@ export const HERO_CLASSES = [
   },
   {
     id: "fighter",
-    name: "ไฟต์เตอร์",
+    name: "นักสู้",
     en: "Fighter",
     icon: "⚔️",
-    role: "สู้ประชิดแรง · คอมโบไว · เกราะบาง",
-    sheet: "./assets/characters/player/sheets/fighter-sheet-8x10.png",
-    portrait: "./assets/characters/player/portraits/fighter.png",
+    role: "กางเกงสีดำ · สู้ประชิดแรง · คอมโบไว · เกราะบาง",
+    sheet: "./assets/characters/player/sheets/tank-sheet-8x10.png",
+    portrait: "./assets/characters/player/portraits/tank.png",
     bgType: "white",
     hp: 210,
     sp: 100,
@@ -154,7 +156,7 @@ export const HERO_CLASSES = [
   },
   {
     id: "archer",
-    name: "อาร์เชอร์",
+    name: "นักธนู",
     en: "Archer",
     icon: "🏹",
     role: "ยิงไกลสุด · มองเห็นไกลสุด · ตอดปลอดภัย",
@@ -176,7 +178,7 @@ export const HERO_CLASSES = [
   },
   {
     id: "mage",
-    name: "เมจ",
+    name: "นักเวทย์",
     en: "Mage",
     icon: "🔮",
     role: "ยิงระยะกลาง · ดาเมจแรงสุด · เกราะบาง",
@@ -199,13 +201,13 @@ export const HERO_CLASSES = [
 ];
 
 export const GUARDIAN_LIST = [
-  { id: "math", name: "ครูคณิตศาสตร์", skill: "สมการสายฟ้า", color: "#facc15", file: "math.png", icon: "📐", power: 72, spCost: 35, radius: 190 },
-  { id: "science", name: "ครูวิทยาศาสตร์", skill: "ระเบิดเคมี", color: "#2dd4bf", file: "math.png", icon: "⚗️", power: 82, spCost: 38, radius: 210 },
-  { id: "thai", name: "ครูภาษาไทย", skill: "อักษรสะกด", color: "#f472b6", file: "thai.png", icon: "📖", power: 62, spCost: 30, radius: 180 },
-  { id: "social", name: "ครูสังคมศึกษา", skill: "พลังชุมชน", color: "#eab308", file: "social.png", icon: "🌏", power: 52, spCost: 35, radius: 220, healPct: 0.25 },
-  { id: "art", name: "ครูศิลปะ", skill: "พู่กันสะบัด", color: "#fb923c", file: "art.png", icon: "🎨", power: 68, spCost: 32, radius: 200 },
-  { id: "pe", name: "ครูพละ", skill: "พุ่งทะลวงสนาม", color: "#ef4444", file: "sport.png", icon: "⚽", power: 85, spCost: 36, radius: 170 },
-  { id: "language", name: "ครูภาษาอังกฤษ", skill: "อักษรเวท", color: "#38bdf8", file: "eng.png", icon: "🇬🇧", power: 74, spCost: 34, radius: 200 },
+  { id: "math", name: "ครูคณิตศาสตร์", skill: "สมการสายฟ้า", color: "#facc15", file: "math.png", portrait: "./assets/teachers/stands/portraits/math.png", powerFx: "./assets/teachers/stand-power/math.png", pattern: "beam", icon: "📐", power: 72, spCost: 35, radius: 190 },
+  { id: "science", name: "ครูวิทยาศาสตร์", skill: "ระเบิดเคมี", color: "#2dd4bf", file: "math.png", portrait: "./assets/teachers/stands/portraits/math.png", powerFx: "./assets/teachers/stand-power/science.png", pattern: "aoe", icon: "⚗️", power: 82, spCost: 38, radius: 210 },
+  { id: "thai", name: "ครูภาษาไทย", skill: "อักษรสะกด", color: "#f472b6", file: "thai.png", portrait: "./assets/teachers/stands/portraits/thai.png", powerFx: "./assets/teachers/stand-power/letters.png", pattern: "radial", icon: "📖", power: 62, spCost: 30, radius: 180 },
+  { id: "social", name: "ครูสังคมศึกษา", skill: "พลังชุมชน", color: "#eab308", file: "social.png", portrait: "./assets/teachers/stands/portraits/social.png", powerFx: "./assets/teachers/stand-power/vines.png", pattern: "roots", icon: "🌏", power: 52, spCost: 35, radius: 220, healPct: 0.25 },
+  { id: "art", name: "ครูศิลปะ", skill: "พู่กันสะบัด", color: "#fb923c", file: "art.png", portrait: "./assets/teachers/stands/portraits/art.png", powerFx: "./assets/teachers/stand-power/rainbow.png", pattern: "cone", icon: "🎨", power: 68, spCost: 32, radius: 200 },
+  { id: "pe", name: "ครูพละ", skill: "พุ่งทะลวงสนาม", color: "#ef4444", file: "sport.png", portrait: "./assets/teachers/stands/portraits/sport.png", powerFx: "./assets/teachers/stand-power/fireball.png", pattern: "charge", icon: "⚽", power: 85, spCost: 36, radius: 170 },
+  { id: "language", name: "ครูภาษาอังกฤษ", skill: "อักษรเวท", color: "#38bdf8", file: "eng.png", portrait: "./assets/teachers/stands/portraits/eng.png", powerFx: "./assets/teachers/stand-power/letters.png", pattern: "homing", icon: "🇬🇧", power: 74, spCost: 34, radius: 200 },
 ];
 
 export const ELEMENTS = {

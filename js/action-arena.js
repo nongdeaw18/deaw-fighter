@@ -30,13 +30,13 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=3";
+} from "./drop-catalog.js?v=5";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v16";
+const GAME_VER = "Deaw Diablo · v20";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -119,7 +119,7 @@ const MODE_META = {
 // Universal 8x10 Sprite Sheet Row Order:
 // 0=idle, 1=walk, 2=run, 3=attack, 4=skill, 5=hurt, 6=dead, 7=jump, 8=dash, 9=guard
 const ROW_MAP = { idle: 0, walk: 1, run: 2, attack: 3, skill: 4, hurt: 5, dead: 6, jump: 7, dash: 8, guard: 9 };
-const ROW_FPS = { idle: 6, walk: 8, run: 11.5, attack: 14, skill: 13, hurt: 10, dead: 8, jump: 10, dash: 15, guard: 7 };
+const ROW_FPS = { idle: 6, walk: 10, run: 14, attack: 14, skill: 13, hurt: 10, dead: 8, jump: 10, dash: 15, guard: 7 };
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -440,8 +440,8 @@ function loadSimpleImg(url) {
   return img;
 }
 
-/* ==================== 6x4 ELEMENTAL AURA LOADER ==================== */
-const AURA_ELEMENTS = ["earth", "water", "wind", "light", "dark"];
+/* ==================== 4x2 ELEMENTAL FOOT AURA LOADER (assets/effects/auras/*.jpg) ==================== */
+const AURA_ELEMENTS = ["fire", "water", "earth", "wind", "light", "dark"];
 const auraCache = new Map();
 const auraPending = new Map();
 
@@ -454,38 +454,20 @@ function loadAura6x4(el) {
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        const cols = 6, rows = 4;
+        const cols = 4, rows = 2;
         const cw = Math.floor(img.naturalWidth / cols);
         const ch = Math.floor(img.naturalHeight / rows);
-        const targetH = Math.min(ch, 128);
-        const sc = targetH / Math.max(1, ch);
-        const dw = Math.max(1, Math.round(cw * sc));
-        const dh = Math.max(1, Math.round(ch * sc));
-        const rowsOut = Array.from({ length: rows }, () => []);
+        const frames = [];
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const cv = document.createElement("canvas");
-            cv.width = dw; cv.height = dh;
-            const ctx = cv.getContext("2d", { willReadFrequently: true });
-            ctx.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, dw, dh);
-            const id = ctx.getImageData(0, 0, dw, dh);
-            const d = id.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const rr = d[i], gg = d[i + 1], bb = d[i + 2];
-              const minC = Math.min(rr, gg, bb);
-              const maxC = Math.max(rr, gg, bb);
-              // Soft white-background removal preserving colored glow!
-              if (minC > 228 && maxC - minC < 26) {
-                d[i + 3] = 0;
-              } else if (minC > 205 && maxC - minC < 32) {
-                d[i + 3] = Math.round(d[i + 3] * Math.max(0, (232 - minC) / 27));
-              }
-            }
-            ctx.putImageData(id, 0, 0);
-            rowsOut[r].push(cv);
+            cv.width = cw; cv.height = ch;
+            const cctx = cv.getContext("2d");
+            cctx.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
+            frames.push(cv);
           }
         }
-        const out = { rowsOut, w: dw, h: dh };
+        const out = { rowsOut: [frames, frames], frames, w: cw, h: ch };
         auraCache.set(el, out);
         resolve(out);
       } catch {
@@ -493,7 +475,7 @@ function loadAura6x4(el) {
       }
     };
     img.onerror = () => resolve(null);
-    img.src = `./assets/effects/auras-6x4/${el}.png`;
+    img.src = `./assets/effects/auras/${el}.jpg`;
   });
   auraPending.set(el, prom);
   return prom;
@@ -526,8 +508,51 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.remove(), 2100);
 }
 
+const RALLY_COOLDOWN_PVE = 45;
+const RALLY_COOLDOWN_PVP = 60;
+let coopTeamSize = 2;
+let bossTeamSize = 1;
+let rallyCd = 0;
+let rallyCount = 0;
+let rallyTriggered = false;
+
+function renderRadarSvg(st) {
+  const vals = [
+    { lbl: "HP", v: Math.min(1, st.maxHp / 620) },
+    { lbl: "ATK", v: Math.min(1, st.atk / 120) },
+    { lbl: "DEF", v: Math.min(1, st.def / 32) },
+    { lbl: "SP", v: Math.min(1, st.maxSp / 260) },
+    { lbl: "SPD", v: Math.min(1, st.speed / 340) },
+    { lbl: "CRIT", v: Math.min(1, st.crit / 0.65) },
+  ];
+  const cx = 90, cy = 62, R = 42;
+  const pt = (i, r) => {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  };
+  const grid = [0.33, 0.66, 1.0].map((s) =>
+    `<polygon points="${vals.map((_, i) => pt(i, R * s).join(",")).join(" ")}" fill="none" stroke="rgba(250,204,21,0.22)" stroke-width="1"/>`
+  ).join("");
+  const spokes = vals.map((_, i) => {
+    const [x, y] = pt(i, R);
+    return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(250,204,21,0.18)" stroke-width="1"/>`;
+  }).join("");
+  const poly = vals.map((d, i) => pt(i, Math.max(8, R * d.v)).map((n) => n.toFixed(1)).join(",")).join(" ");
+  const labels = vals.map((d, i) => {
+    const [x, y] = pt(i, R + 13);
+    return `<text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" class="aa-radar-label">${d.lbl}</text>`;
+  }).join("");
+  return `<div class="aa-radar-wrap">
+    <svg class="aa-radar-svg" viewBox="0 0 180 124" aria-label="กราฟค่าพลัง 6 ด้าน">
+      ${grid}${spokes}
+      <polygon points="${poly}" fill="rgba(250,204,21,0.34)" stroke="#fde047" stroke-width="2"/>
+      ${labels}
+    </svg>
+  </div>`;
+}
+
 function canAnyUpgrade() {
-  return ["weapon", "armor", "boots"].some((slot) => {
+  return ["weapon", "armor", "boots", "pet"].some((slot) => {
     const inst = getEquippedInst(slot);
     if (!inst) return false;
     const g = getGearById(inst.id);
@@ -547,12 +572,14 @@ function plusTagClass(lv) {
   return "";
 }
 
-function tryFullscreen() {
-  // Disable auto-fullscreen on local dev (127.0.0.1 / localhost)
+function tryFullscreen(forceManual = false) {
+  // Disable AUTO-fullscreen on local dev (127.0.0.1 / localhost), but ALWAYS allow manual ⛶ button click!
   const isLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
-  if (isLocal) return;
+  if (!forceManual && isLocal) return;
   try {
-    if (!document.fullscreenElement) {
+    if (document.fullscreenElement) {
+      if (forceManual) document.exitFullscreen?.().catch(() => {});
+    } else {
       document.documentElement.requestFullscreen?.().catch(() => {});
       screen.orientation?.lock?.("landscape").catch(() => {});
     }
@@ -639,7 +666,7 @@ function renderLogin() {
       paintLb();
     };
   });
-  root.querySelector("#aa-btn-fs").onclick = tryFullscreen;
+  root.querySelector("#aa-btn-fs").onclick = () => tryFullscreen(true);
   root.querySelector("#aa-av-input").onchange = (ev) => {
     const f = ev.target.files?.[0];
     if (!f) return;
@@ -662,7 +689,7 @@ function renderLogin() {
   };
 }
 
-/* ==================== SCREEN 2: MODE SELECT ==================== */
+/* ==================== SCREEN 2: MODE SELECT (clean 4 cards only) ==================== */
 function renderModeSelect() {
   stopLoop();
   root.innerHTML = `
@@ -684,21 +711,8 @@ function renderModeSelect() {
                 </button>
               `).join("")}
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;padding:6px 12px;border-radius:12px;background:rgba(2,6,23,0.72);border:1px solid rgba(250,204,21,0.35);">
-              <b style="font-size:11px;color:#fde68a;">🆚 ตั้งทีม PvP:</b>
-              <button type="button" class="aa-subtab ${pvpAllyCount === 1 && pvpEnemyCount === 1 ? "active" : ""}" data-pvp-preset="1,1">1 vs 1</button>
-              <button type="button" class="aa-subtab ${pvpAllyCount === 2 && pvpEnemyCount === 2 ? "active" : ""}" data-pvp-preset="2,2">2 vs 2</button>
-              <button type="button" class="aa-subtab ${pvpAllyCount === 4 && pvpEnemyCount === 4 ? "active" : ""}" data-pvp-preset="4,4">4 vs 4</button>
-              <span style="font-size:11px;color:#94a3b8;">|</span>
-              <span style="font-size:11px;color:#86efac;font-weight:800;">ฝั่งเรา:
-                <button type="button" class="aa-subtab" data-pvp-ally="-1">−</button> ${pvpAllyCount} <button type="button" class="aa-subtab" data-pvp-ally="1">+</button>
-              </span>
-              <span style="font-size:11px;color:#fca5a5;font-weight:800;">ฝั่งศัตรู:
-                <button type="button" class="aa-subtab" data-pvp-enemy="-1">−</button> ${pvpEnemyCount} <button type="button" class="aa-subtab" data-pvp-enemy="1">+</button>
-              </span>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;margin-top:4px;">
-              <button type="button" id="aa-mode-back" class="aa-img-btn aa-btn-back" style="width:110px;height:40px;" title="กลับ">กลับ</button>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:6px;">
+              <button type="button" id="aa-mode-back" class="aa-img-btn aa-btn-back" style="width:116px;height:40px;" title="กลับ">กลับ</button>
               <span class="aa-pill-money">💰 ${profile.coins}</span>
               <span class="aa-pill-money aa-pill-ticket">🎟️ ${profile.tickets}</span>
             </div>
@@ -708,31 +722,92 @@ function renderModeSelect() {
     </div>
   `;
   root.querySelector("#aa-mode-back").onclick = renderLogin;
-  root.querySelectorAll("[data-pvp-preset]").forEach((b) => {
-    b.onclick = () => {
-      const [a, e] = b.dataset.pvpPreset.split(",").map(Number);
-      pvpAllyCount = a; pvpEnemyCount = e;
-      renderModeSelect();
-    };
-  });
-  root.querySelectorAll("[data-pvp-ally]").forEach((b) => {
-    b.onclick = () => {
-      pvpAllyCount = Math.max(1, Math.min(4, pvpAllyCount + Number(b.dataset.pvpAlly)));
-      renderModeSelect();
-    };
-  });
-  root.querySelectorAll("[data-pvp-enemy]").forEach((b) => {
-    b.onclick = () => {
-      pvpEnemyCount = Math.max(1, Math.min(4, pvpEnemyCount + Number(b.dataset.pvpEnemy)));
-      renderModeSelect();
-    };
-  });
   root.querySelectorAll("[data-pick-mode]").forEach((btn) => {
     btn.onclick = () => {
       selectedMode = btn.dataset.pickMode;
-      renderPrepHub();
+      if (selectedMode === "solo") renderPrepHub();
+      else renderTeamSetup();
     };
   });
+}
+
+/* ==================== SCREEN 2B: DEDICATED TEAM SETUP SUB-SCREEN ==================== */
+function renderTeamSetup() {
+  stopLoop();
+  const modeInfo = MODE_META[selectedMode] || MODE_META.coop;
+  let body = "";
+  if (selectedMode === "coop") {
+    body = `
+      <div style="color:#fef3c7;font-size:13px;font-weight:800;margin-bottom:8px;">เลือกจำนวนคนในทีม Co-op (รวมตัวคุณ + บอท AI)</div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        ${[2, 3, 4].map((n) => `
+          <button type="button" class="aa-choice-card ${coopTeamSize === n ? "selected" : ""}" data-set-coop="${n}" style="min-width:120px;padding:14px 18px;">
+            <div style="font-size:26px;">${"🧑".repeat(n)}</div>
+            <div class="aa-choice-title">${n} คน</div>
+            <div class="aa-choice-sub">รางวัล ×${(1 + n * 0.2).toFixed(1)}</div>
+          </button>
+        `).join("")}
+      </div>
+    `;
+  } else if (selectedMode === "boss") {
+    body = `
+      <div style="color:#fef3c7;font-size:13px;font-weight:800;margin-bottom:8px;">เลือกรูปแบบทีมล่าบอส (บอส Lv.${profile.bossLevel})</div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        ${[[1, "ลุยเดี่ยว"], [2, "คู่หู 2 คน"], [4, "ปาร์ตี้ 4 คน"]].map(([n, lbl]) => `
+          <button type="button" class="aa-choice-card ${bossTeamSize === n ? "selected" : ""}" data-set-boss="${n}" style="min-width:130px;padding:14px 18px;">
+            <div style="font-size:26px;">${n === 1 ? "👑" : "🤝"}</div>
+            <div class="aa-choice-title">${lbl}</div>
+            <div class="aa-choice-sub">${n === 1 ? "ดวลบอส 1 ต่อ 1" : `มีเพื่อน AI ช่วย ${n - 1} ตัว`}</div>
+          </button>
+        `).join("")}
+      </div>
+    `;
+  } else {
+    body = `
+      <div style="color:#fef3c7;font-size:13px;font-weight:800;margin-bottom:8px;">เลือกรูปแบบทีม PvP (ปรับจำนวนไม่เท่ากันได้ เช่น 2 รุม 1)</div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;">
+        ${[[1, 1, "1 vs 1"], [2, 2, "2 vs 2"], [4, 4, "4 vs 4"], [2, 1, "2 รุม 1"]].map(([a, e, lbl]) => `
+          <button type="button" class="aa-choice-card ${pvpAllyCount === a && pvpEnemyCount === e ? "selected" : ""}" data-pvp-preset="${a},${e}" style="min-width:105px;padding:12px 14px;">
+            <div class="aa-choice-title">${lbl}</div>
+            <div class="aa-choice-sub">เรา ${a} · ศัตรู ${e}</div>
+          </button>
+        `).join("")}
+      </div>
+      <div style="display:flex;gap:18px;justify-content:center;align-items:center;flex-wrap:wrap;padding:8px 14px;border-radius:12px;background:rgba(2,6,23,0.68);border:1px solid rgba(250,204,21,0.35);">
+        <span style="font-size:12px;color:#86efac;font-weight:900;">ฝั่งเรา:
+          <button type="button" class="aa-subtab" data-pvp-ally="-1">−</button> ${pvpAllyCount} <button type="button" class="aa-subtab" data-pvp-ally="1">+</button>
+        </span>
+        <span style="font-size:12px;color:#fca5a5;font-weight:900;">ฝั่งศัตรู:
+          <button type="button" class="aa-subtab" data-pvp-enemy="-1">−</button> ${pvpEnemyCount} <button type="button" class="aa-subtab" data-pvp-enemy="1">+</button>
+        </span>
+      </div>
+    `;
+  }
+  root.innerHTML = `
+    <div class="aa-outer">
+      <div class="aa-stage">
+        <img class="aa-bg" src="${STAGE_BGS[1]}" alt="">
+        <div class="aa-ver-badge">${GAME_VER}</div>
+        <div class="aa-overlay">
+          <section class="aa-wood-panel aa-mode-panel" style="max-width:720px;">
+            <h2 class="aa-mode-title">${modeInfo.icon} ตั้งค่าทีม — ${modeInfo.name}</h2>
+            ${body}
+            <div style="display:flex;align-items:center;gap:14px;margin-top:10px;">
+              <button type="button" id="aa-team-back" class="aa-img-btn aa-btn-back" style="width:120px;height:42px;">กลับ</button>
+              <button type="button" id="aa-team-next" class="aa-img-btn aa-btn-green" style="width:168px;height:44px;">ถัดไป → แต่งตัว</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  `;
+  root.querySelector("#aa-team-back").onclick = renderModeSelect;
+  root.querySelector("#aa-team-next").onclick = renderPrepHub;
+  root.querySelectorAll("[data-set-coop]").forEach((b) => { b.onclick = () => { coopTeamSize = Number(b.dataset.setCoop); renderTeamSetup(); }; });
+  root.querySelectorAll("[data-set-boss]").forEach((b) => { b.onclick = () => { bossTeamSize = Number(b.dataset.setBoss); renderTeamSetup(); }; });
+  root.querySelectorAll("[data-pvp-preset]").forEach((b) => { b.onclick = () => { const [a, e] = b.dataset.pvpPreset.split(",").map(Number); pvpAllyCount = a; pvpEnemyCount = e; renderTeamSetup(); }; });
+  root.querySelectorAll("[data-pvp-ally]").forEach((b) => { b.onclick = () => { pvpAllyCount = Math.max(1, Math.min(4, pvpAllyCount + Number(b.dataset.pvpAlly))); renderTeamSetup(); }; });
+  root.querySelectorAll("[data-pvp-enemy]").forEach((b) => { b.onclick = () => { pvpEnemyCount = Math.max(1, Math.min(4, pvpEnemyCount + Number(b.dataset.pvpEnemy))); renderTeamSetup(); }; });
 }
 
 /* ==================== SCREEN 3: PLAN B ONE-STOP PREP HUB ==================== */
@@ -773,7 +848,7 @@ function renderPrepHub() {
       <div class="aa-cards-4">
         ${GUARDIAN_LIST.map((gu) => `
           <button type="button" class="aa-choice-card ${profile.guardianId === gu.id ? "selected" : ""}" data-pick-guard="${gu.id}">
-            <div style="font-size:26px;line-height:1.1;">${gu.icon}</div>
+            <img src="${esc(gu.portrait)}" alt="${esc(gu.name)}" style="width:clamp(48px,10.5vh,68px);height:clamp(48px,10.5vh,68px);object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.75));">
             <div class="aa-choice-title">${esc(gu.name)}</div>
             <div class="aa-choice-sub">✦ ${esc(gu.skill)}</div>
           </button>
@@ -843,7 +918,7 @@ function renderPrepHub() {
             ${affixTxt ? `<div style="font-size:10px;color:#7dd3fc;font-weight:800;">✦ ${esc(affixTxt)}</div>` : ""}
           </div>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-            ${g.slot !== "pet" && lv < MAX_UPGRADE ? `
+            ${lv < MAX_UPGRADE ? `
               <button type="button" class="aa-act-btn amber" data-up-uid="${inst.uid}" data-use-ticket="0" ${profile.coins >= cost ? "" : "disabled"}>ตีบวก ${cost} (${rate}%)</button>
               ${profile.tickets > 0 ? `<button type="button" class="aa-act-btn purple" data-up-uid="${inst.uid}" data-use-ticket="1" title="ใช้ตั๋วตีบวกฟรี 1 ใบ">🎟️ (${rate}%)</button>` : ""}
             ` : ""}
@@ -857,18 +932,25 @@ function renderPrepHub() {
     // SHOP TAB
     let shopRows = "";
     if (shopSub === "gear") {
-      const list = GEAR_CATALOG.filter((g) => g.slot !== "pet" && g.tier <= 3 && (g.slot !== "weapon" || g.cls === profile.heroClass));
+      const list = GEAR_CATALOG.filter((g) => g.slot !== "pet" && (g.slot !== "weapon" || g.cls === profile.heroClass))
+        .sort((a, b) => a.line.localeCompare(b.line) || a.tier - b.tier);
+      const lineCount = { normal: 0, cyber: 0, magic: 0 };
       shopRows = list.map((g) => {
+        const idxInLine = lineCount[g.line] || 0;
+        lineCount[g.line] = idxInLine + 1;
+        const isV2 = idxInLine >= 5;
         const owned = Object.hasOwn(profile.ownedGear, g.id);
         const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
         const ln = LINES[g.line] || LINES.normal;
-        return `<div class="aa-gear-row" style="border-color:${tc.border};">
+        return `<div class="aa-gear-row ${isV2 ? "v2-locked" : ""}" style="border-color:${tc.border};">
           <img src="${esc(g.img)}" alt="">
           <div>
             <div style="font-size:12px;font-weight:900;color:${tc.text};">${esc(g.name)} <span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span></div>
             <div style="font-size:10px;color:#cbd5e1;">T${g.tier} ${g.slot} · ${g.atk ? `ATK+${g.atk} ` : ""}${g.hp ? `HP+${g.hp} ` : ""}${g.def ? `DEF+${g.def} ` : ""}${g.sp ? `SP+${g.sp} ` : ""}${g.speed ? `SPD+${g.speed}` : ""}</div>
           </div>
-          <button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>
+          ${isV2
+            ? `<span class="aa-v2-badge">🔒 เวอร์ชัน 2</span>`
+            : `<button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>`}
         </div>`;
       }).join("");
     } else if (shopSub === "stones") {
@@ -964,6 +1046,7 @@ function renderPrepHub() {
             <div class="aa-equip-strip">
               ${slotIcon("weapon")}${slotIcon("armor")}${slotIcon("boots")}${slotIcon("pet")}
             </div>
+            ${renderRadarSvg(st)}
             <div style="display:flex;gap:6px;justify-content:center;margin-top:auto;padding-top:6px;">
               <span class="aa-pill-money">💰 ${profile.coins}</span>
               <span class="aa-pill-money aa-pill-ticket">🎟️ ${profile.tickets}</span>
@@ -1057,7 +1140,7 @@ function renderPrepHub() {
     b.onclick = () => {
       const inst = (profile.gearBag || []).find((x) => x.uid === b.dataset.upUid);
       const g = inst ? getGearById(inst.id) : null;
-      if (!inst || !g || g.slot === "pet") return;
+      if (!inst || !g) return;
       const lv = inst.lv || 0;
       if (lv >= MAX_UPGRADE) return;
       const cost = getUpgradeCost(g, lv);
@@ -1141,6 +1224,7 @@ function startArena(mode) {
         <img class="aa-bg" id="aa-arena-bg" src="${startBg}" alt="">
         <canvas class="aa-canvas" id="aa-canvas" width="${ARENA_W}" height="${ARENA_H}"></canvas>
         <div class="aa-weather-layer" id="aa-weather-layer"></div>
+        <div class="aa-weather-layer aa-weather-far" id="aa-weather-layer-2"></div>
         ${ENABLE_FOREGROUND ? `<img class="aa-fg-layer" id="aa-fg-layer" src="${initFg}" alt="">` : ""}
         <div class="aa-night-veil" id="aa-night-veil"></div>
 
@@ -1197,7 +1281,7 @@ function startArena(mode) {
             <div class="aa-cd-mask" id="cd-jump" style="display:none;"></div>
           </button>
           <button type="button" class="aa-ctrl-btn aa-btn-stand" id="btn-act-stand" aria-label="ผู้พิทักษ์">
-            <img src="./assets/ui/stand.webp" alt="Guardian">
+            <img src="${esc(guardian.portrait || "./assets/ui/stand.webp")}" alt="${esc(guardian.name)}">
             <div class="aa-cd-mask" id="cd-stand" style="display:none;"></div>
           </button>
           <button type="button" class="aa-ctrl-btn aa-btn-pet" id="btn-act-pet" aria-label="สัตว์เลี้ยง">
@@ -1209,6 +1293,13 @@ function startArena(mode) {
             <span class="aa-mini-label" id="hud-item-qty">×${profile.items[profile.quickItem] || 0}</span>
           </button>
         </div>
+        <div class="aa-ally-hud-list" id="aa-ally-hud-list"></div>
+        ${(mode === "coop" && coopTeamSize > 1) || (mode === "boss" && bossTeamSize > 1) || (mode === "pvp" && pvpAllyCount > 1) ? `
+          <button type="button" class="aa-rally-btn" id="btn-act-rally" aria-label="รวมพล">
+            <img src="./assets/ui/school-pack/med-green-1.png" alt="รวมพล">
+            <span class="aa-rally-txt" id="aa-rally-txt">รวมพล</span>
+          </button>
+        ` : ""}
       </div>
     </div>
   `;
@@ -1326,8 +1417,15 @@ function startArena(mode) {
   loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, "white").then((s) => { battle.guardianSheet = s; });
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
-  // Spawn AI Allies: Co-op gets 1 AI ally; PvP gets (pvpAllyCount - 1) AI teammates (supports 1v1, 2v2, 4v4, 2v1, etc.!)
-  const allyTotal = mode === "coop" ? 1 : mode === "pvp" ? Math.max(0, pvpAllyCount - 1) : 0;
+  // Spawn AI Allies based on Team Setup Sub-screen!
+  rallyCd = 0; rallyCount = 0; rallyTriggered = false;
+  const allyTotal = mode === "coop"
+    ? Math.max(0, coopTeamSize - 1)
+    : mode === "boss"
+      ? Math.max(0, bossTeamSize - 1)
+      : mode === "pvp"
+        ? Math.max(0, pvpAllyCount - 1)
+        : 0;
   for (let i = 0; i < allyTotal; i++) {
     const allyCls = HERO_CLASSES[(i + 1) % HERO_CLASSES.length];
     const allyObj = {
@@ -1380,10 +1478,14 @@ function startArena(mode) {
       battle.isNight = Math.random() < (next.isOutdoor ? 0.5 : 0.35);
     }
     const wl = root.querySelector("#aa-weather-layer");
-    if (wl) {
-      const showWeather = Boolean(battle.weather?.img) && (Boolean(FORCE_WEATHER) || battle.bgIsOutdoor);
-      wl.style.backgroundImage = showWeather ? `url("${battle.weather.img}")` : "none";
-      wl.style.opacity = showWeather ? "0.72" : "0";
+    const wl2 = root.querySelector("#aa-weather-layer-2");
+    const showWeather = Boolean(battle.weather?.img) && (Boolean(FORCE_WEATHER) || battle.bgIsOutdoor);
+    const wId = battle.weather?.id || "clear";
+    for (const [el, op] of [[wl, "0.72"], [wl2, "0.42"]]) {
+      if (!el) continue;
+      el.style.backgroundImage = showWeather ? `url("${battle.weather.img}")` : "none";
+      el.style.opacity = showWeather ? op : "0";
+      el.dataset.weather = wId;
     }
     const badge = root.querySelector("#hud-time-badge");
     if (badge) {
@@ -1745,7 +1847,7 @@ function startArena(mode) {
     hero.standCd = 8.0;
     hero.state = "skill";
     hero.stateTimer = 0.45;
-    battle.guardianFx = { x: hero.x - hero.facing * 52, y: hero.y, life: 1.15, maxLife: 1.15, r: guardian.radius, color: guardian.color };
+    battle.guardianFx = { x: hero.x - hero.facing * 52, y: hero.y, life: 1.15, maxLife: 1.15, r: guardian.radius, color: guardian.color, powerImg: guardian.powerFx ? loadSimpleImg(guardian.powerFx) : null };
     battle.shake = 10;
     if (guardian.healPct) {
       const h = Math.round(hero.maxHp * guardian.healPct);
@@ -1926,6 +2028,16 @@ function startArena(mode) {
   root.querySelector("#btn-act-stand").onclick = triggerGuardian;
   root.querySelector("#btn-act-pet").onclick = triggerPet;
   root.querySelector("#btn-act-item").onclick = triggerItem;
+  const rallyBtn = root.querySelector("#btn-act-rally");
+  if (rallyBtn) {
+    rallyBtn.onclick = () => {
+      if (!battle?.running || rallyCd > 0 || rallyTriggered) return;
+      rallyTriggered = true;
+      rallyCount = 3.0;
+      rallyBtn.classList.add("counting");
+      showBanner("🔥 รวมพล! 3...", true);
+    };
+  }
   root.querySelector("#aa-btn-exit").onclick = () => finishBattle(false, true);
 
   const onKeyDown = (e) => {
@@ -1999,17 +2111,18 @@ function startArena(mode) {
     ctx.ellipse(u.x, u.y + 4, 28 * sc, 10 * sc, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Foot Aura Ring (Row 1 of 6x4 sheet) during idle / walk / run / jump / dash
+    // Foot Aura Ring (4x2 glowing ring from assets/effects/auras/*.jpg with screen blend!)
     const uEl = u.atkElement || u.element || u.defElement || "";
     const auraSheet = auraCache.get(uEl);
     if (auraSheet && u.hp > 0) {
-      const r0 = auraSheet.rowsOut[0];
-      const fIdx = Math.floor(u.animT * (u.state === "run" || u.state === "dash" ? 11 : 7)) % r0.length;
-      const af = r0[fIdx];
-      const aw = 112 * sc;
+      const fList = auraSheet.frames || auraSheet.rowsOut[0];
+      const fIdx = Math.floor(u.animT * (u.state === "run" || u.state === "dash" ? 11 : 7)) % fList.length;
+      const af = fList[fIdx];
+      const aw = 128 * sc;
       const ah = aw * (auraSheet.h / auraSheet.w);
       ctx.save();
-      ctx.globalAlpha = u.state === "idle" ? 0.68 : 0.92;
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = u.state === "idle" ? 0.85 : 1.0;
       ctx.drawImage(af, u.x - aw / 2, drawY - ah * 0.56 + 6, aw, ah);
       ctx.restore();
     }
@@ -2029,10 +2142,20 @@ function startArena(mode) {
     if (frame) {
       ctx.save();
       if (u.variant?.filter && u.variant.filter !== "none") ctx.filter = u.variant.filter;
-      ctx.translate(u.x, drawY);
-      ctx.scale(u.facing >= 0 ? sc : -sc, sc);
+      const isRun = u.state === "run";
+      const isWalk = u.state === "walk";
+      const runBob = isRun ? -Math.abs(Math.sin(u.animT * 14)) * 7 : isWalk ? -Math.abs(Math.sin(u.animT * 9)) * 3 : 0;
+      const lean = isRun ? 0.085 * (u.facing >= 0 ? 1 : -1) : isWalk ? 0.03 * (u.facing >= 0 ? 1 : -1) : 0;
+      const sqY = isRun ? 1 + Math.sin(u.animT * 28) * 0.045 : 1;
+      const sqX = isRun ? 1 - Math.sin(u.animT * 28) * 0.032 : 1;
+      ctx.translate(u.x, drawY + runBob);
+      if (lean) ctx.rotate(lean);
+      ctx.scale((u.facing >= 0 ? sc : -sc) * sqX, sc * sqY);
       ctx.drawImage(frame, -s.w / 2, -s.h + 14);
       ctx.restore();
+      if (u === hero && isRun && Math.random() < 0.28) {
+        battle.particles.push({ x: hero.x - hero.facing * 16, y: hero.y + 2, vx: -hero.facing * (35 + Math.random() * 45), vy: -18 - Math.random() * 24, r: 3.5 + Math.random() * 2.5, life: 0.28, maxLife: 0.28, color: "rgba(226,232,240,0.68)" });
+      }
     } else {
       // Fallback silhouette while sheet loads
       ctx.fillStyle = u === hero ? hero.cls.color : "#ef4444";
@@ -2066,6 +2189,48 @@ function startArena(mode) {
       if (battle.bannerTimer > 0) {
         battle.bannerTimer -= dt;
         if (battle.bannerTimer <= 0) root.querySelector("#aa-wave-banner")?.classList.remove("show");
+      }
+
+      // Team Rally Countdown & Full-Arena Simultaneous Skill!
+      if (rallyCd > 0) rallyCd = Math.max(0, rallyCd - dt);
+      if (rallyTriggered) {
+        rallyCount -= dt;
+        const rTxt = root.querySelector("#aa-rally-txt");
+        if (rTxt) rTxt.textContent = String(Math.max(1, Math.ceil(rallyCount)));
+        if (rallyCount <= 0) {
+          rallyTriggered = false;
+          rallyCd = mode === "pvp" ? RALLY_COOLDOWN_PVP : RALLY_COOLDOWN_PVE;
+          root.querySelector("#btn-act-rally")?.classList.remove("counting");
+          showBanner("⚡ รวมพลปลดปล่อยสกิลทั้งทีม!!", true);
+          battle.shake = 18;
+          battle.guardianFx = { x: hero.x - hero.facing * 48, y: hero.y, life: 1.3, maxLife: 1.3, r: 420, color: "#fde047", powerImg: guardian.powerFx ? loadSimpleImg(guardian.powerFx) : null };
+          const totalTeamDmg = (guardian.power + hero.atk * 2.1) * (1 + (battle.allies?.length || 0) * 0.45);
+          for (const e of battle.enemies) {
+            if (e.hp > 0) hurtEnemy(e, totalTeamDmg, hero.atkElement, hero.atkLine, true, (e.x >= hero.x ? 1 : -1) * 44, 0);
+          }
+          if (guardian.healPct) hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * guardian.healPct));
+        }
+      } else {
+        const rb = root.querySelector("#btn-act-rally");
+        const rt = root.querySelector("#aa-rally-txt");
+        if (rb && rt) {
+          rb.classList.toggle("cooling", rallyCd > 0);
+          rt.textContent = rallyCd > 0 ? String(Math.ceil(rallyCd)) : "รวมพล";
+        }
+      }
+
+      // Render compact teammate HUD badges
+      const allyHud = root.querySelector("#aa-ally-hud-list");
+      if (allyHud && battle.allies?.length) {
+        allyHud.innerHTML = battle.allies.map((a, i) => `
+          <div class="aa-ally-hud-mini">
+            <img src="${esc(a.cls.portrait)}" alt="">
+            <div style="flex:1;min-width:0;">
+              <div class="aa-ally-hud-name">${esc(a.cls.name)} #${i + 2}</div>
+              <div class="aa-bar"><div class="aa-bar-fill aa-bar-hp" style="width:${Math.round((Math.max(0, a.hp) / Math.max(1, a.maxHp)) * 100)}%"></div></div>
+            </div>
+          </div>
+        `).join("");
       }
 
       // Hero movement (Joystick + WASD)
@@ -2435,6 +2600,15 @@ function startArena(mode) {
         ctx.translate(gf.x, gf.y);
         ctx.scale(hero.facing >= 0 ? 1.4 : -1.4, 1.4);
         ctx.drawImage(gs, -gs.width / 2, -gs.height);
+        ctx.restore();
+      }
+      if (gf.powerImg?.complete && gf.powerImg.naturalWidth > 0) {
+        ctx.save();
+        const pScale = 1.05 + (1 - gf.life / gf.maxLife) * 0.45;
+        ctx.globalAlpha = Math.min(0.95, gf.life / 0.45);
+        ctx.translate(hero.x + hero.facing * 85, hero.y - 42);
+        ctx.scale(hero.facing >= 0 ? pScale : -pScale, pScale);
+        ctx.drawImage(gf.powerImg, -90, -90, 180, 180);
         ctx.restore();
       }
       ctx.restore();
