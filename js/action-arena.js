@@ -51,6 +51,9 @@ const WALK_RIGHT = 2690;
 const LIGHT_INNER_RADIUS = 105; // 100% clear area radius around player (px)
 const LIGHT_OUTER_RADIUS = 385; // full darkness radius around player (px)
 const LIGHT_FLICKER_AMP = 8;    // gentle subtle breathing amplitude (px)
+// Foreground & Weather Test Config (easy to toggle anytime)
+const ENABLE_FOREGROUND = false; // disabled temporarily per request
+const FORCE_WEATHER = "rain";    // "" = random outdoor weather, "rain" = force rain for testing
 // Action Wave Arena Background (drawn once cleanly at exact 16:9, zero mirroring / zero seams)
 const SEAMLESS_BG_TILE = "./assets/stages/action-courtyard.jpg";
 
@@ -541,6 +544,9 @@ function plusTagClass(lv) {
 }
 
 function tryFullscreen() {
+  // Disable auto-fullscreen on local dev (127.0.0.1 / localhost)
+  const isLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  if (isLocal) return;
   try {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => {});
@@ -1119,9 +1125,11 @@ function startArena(mode) {
   const hStats = computeHeroStats();
   const guardian = getGuardianById(profile.guardianId);
   const initStage = pickRandomStage("");
-  const initFg = pickRandomForeground("");
+  const initFg = ENABLE_FOREGROUND ? pickRandomForeground("") : "";
   const startBg = initStage.src;
-  const initWeather = initStage.isOutdoor ? WEATHER_LIST[0] : WEATHER_LIST[0];
+  const initWeather = FORCE_WEATHER
+    ? (WEATHER_LIST.find((w) => w.id === FORCE_WEATHER) || WEATHER_LIST[0])
+    : WEATHER_LIST[0];
 
   root.innerHTML = `
     <div class="aa-outer">
@@ -1129,7 +1137,7 @@ function startArena(mode) {
         <img class="aa-bg" id="aa-arena-bg" src="${startBg}" alt="">
         <canvas class="aa-canvas" id="aa-canvas" width="${ARENA_W}" height="${ARENA_H}"></canvas>
         <div class="aa-weather-layer" id="aa-weather-layer"></div>
-        <img class="aa-fg-layer" id="aa-fg-layer" src="${initFg}" alt="">
+        ${ENABLE_FOREGROUND ? `<img class="aa-fg-layer" id="aa-fg-layer" src="${initFg}" alt="">` : ""}
         <div class="aa-night-veil" id="aa-night-veil"></div>
 
         <!-- Top-Left Hero HUD (Real HTML/DOM + bar-dark.png) -->
@@ -1357,23 +1365,26 @@ function startArena(mode) {
       battle.bgFlipY = next.flipY;
       const bgEl = root.querySelector("#aa-arena-bg");
       if (bgEl) bgEl.src = next.src;
-      battle.fgSrc = pickRandomForeground(battle.fgSrc);
-      const fgEl = root.querySelector("#aa-fg-layer");
-      if (fgEl) fgEl.src = battle.fgSrc;
-      battle.weather = next.isOutdoor
-        ? WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)]
-        : WEATHER_LIST[0]; // clear weather indoors
+      if (ENABLE_FOREGROUND) {
+        battle.fgSrc = pickRandomForeground(battle.fgSrc);
+        const fgEl = root.querySelector("#aa-fg-layer");
+        if (fgEl) fgEl.src = battle.fgSrc;
+      }
+      battle.weather = FORCE_WEATHER
+        ? (WEATHER_LIST.find((w) => w.id === FORCE_WEATHER) || WEATHER_LIST[0])
+        : (next.isOutdoor ? WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)] : WEATHER_LIST[0]);
       battle.isNight = Math.random() < (next.isOutdoor ? 0.5 : 0.35);
     }
     const wl = root.querySelector("#aa-weather-layer");
     if (wl) {
-      wl.style.backgroundImage = battle.bgIsOutdoor && battle.weather.img ? `url("${battle.weather.img}")` : "none";
-      wl.style.opacity = battle.bgIsOutdoor && battle.weather.img ? "0.46" : "0";
+      const showWeather = Boolean(battle.weather?.img) && (Boolean(FORCE_WEATHER) || battle.bgIsOutdoor);
+      wl.style.backgroundImage = showWeather ? `url("${battle.weather.img}")` : "none";
+      wl.style.opacity = showWeather ? "0.52" : "0";
     }
     const badge = root.querySelector("#hud-time-badge");
     if (badge) {
       const loc = battle.bgIsOutdoor ? "🌳 ภายนอก" : "🏫 ภายใน";
-      badge.textContent = `${loc} · ${battle.isNight ? "🌙" : "☀️"} ${battle.bgIsOutdoor ? battle.weather.name : "ปกติ"}`;
+      badge.textContent = `${loc} · ${battle.isNight ? "🌙" : "☀️"} ${FORCE_WEATHER || battle.bgIsOutdoor ? battle.weather.name : "ปกติ"}`;
     }
     // Night darkness is now rendered as a smooth hero-centered spotlight on Canvas!
     root.querySelector("#aa-night-veil")?.classList.remove("active");
@@ -1946,6 +1957,7 @@ function startArena(mode) {
   };
 
   /* ---- Update & Render Loop (60 FPS) ---- */
+  applyEnv(false);
   spawnWave(1);
 
   const drawUnit = (u, scaleExtra = 1) => {
