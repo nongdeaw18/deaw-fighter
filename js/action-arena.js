@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v40";
+const GAME_VER = "Deaw Diablo · v41";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1743,6 +1743,7 @@ function startArena(mode) {
   loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; });
   loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
   loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; });
+  loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -3037,13 +3038,23 @@ function startArena(mode) {
     drawList.sort((a, b) => a.y - b.y);
     for (const item of drawList) item.draw();
 
-    // Guardian Summon FX
+    // Guardian Summon FX (ZERO Canvas ellipse — uses real expanding golden burst-slash 4x1 strip!)
     if (battle.guardianFx) {
       const gf = battle.guardianFx;
       ctx.save();
       ctx.globalAlpha = Math.min(1, gf.life / 0.4);
-      ctx.strokeStyle = gf.color; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(hero.x, hero.y, gf.r * (1 - gf.life / gf.maxLife * 0.35), gf.r * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+      const bs = battle.fxBurstSlash;
+      if (bs?.frames?.length) {
+        const bProg = Math.min(0.999, Math.max(0, 1 - gf.life / gf.maxLife));
+        const bf = bs.frames[Math.floor(bProg * bs.frames.length)];
+        const bw = (gf.r * 2.1 + bProg * 520);
+        const bh = bw * (bs.h / Math.max(1, bs.w));
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = Math.min(1, (gf.life / gf.maxLife) * 1.5);
+        ctx.drawImage(bf, hero.x - bw / 2, hero.y - bh * 0.55, bw, bh);
+        ctx.restore();
+      }
       const gs = battle.guardianSheet?.framesByRow?.[4]?.[2] || battle.guardianSheet?.framesByRow?.[0]?.[0];
       if (gs) {
         ctx.save();
