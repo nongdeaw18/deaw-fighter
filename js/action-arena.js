@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v43";
+const GAME_VER = "Deaw Diablo · v44";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1708,6 +1708,8 @@ function startArena(mode) {
     telegraphs: [],
     loots: [],
     props: [],
+    portal: null,
+    waveClearReady: false,
     heavyProps: null,
     liftProps: null,
     popups: [],
@@ -1755,6 +1757,7 @@ function startArena(mode) {
   loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
   loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; });
   loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; });
+  loadPowerStrip4x1("./assets/effects/combat/stage-portal-4x1.jpg", 4).then((s) => { if (battle) battle.fxPortal = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -2860,51 +2863,69 @@ function startArena(mode) {
         if (battle.popups[i].life <= 0) battle.popups.splice(i, 1);
       }
 
-      // Continuous Endless Streaming (NO pause between waves!)
+      // Portal-based Wave Progression (defeat all enemies -> portal spawns randomly -> walk in to change stage!)
       if (mode === "boss" || mode === "pvp") {
         if (battle.enemies.filter((e) => e.hp > 0).length === 0) finishBattle(true);
       } else {
         battle.elapsed += dt;
-        const newTier = 1 + Math.floor(battle.kills / 12);
-        if (newTier > battle.dangerTier) {
-          battle.dangerTier = newTier;
-          battle.wave = newTier;
-          const wavePill = root.querySelector("#hud-wave-pill");
-          if (wavePill) wavePill.textContent = `♾️ LV.${newTier} · สังหาร ${battle.kills}`;
-          // Switch stage background (indoor / outdoor + random flipX / flipY) on EVERY wave change!
-          applyEnv(true);
-          showBanner(`🗺️ เปลี่ยนฉาก (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${newTier}`, false);
-        }
         const aliveCount = battle.enemies.filter((e) => e.hp > 0).length;
-        const targetAlive = Math.min(13, 4 + Math.floor(battle.dangerTier * 0.85) + (mode === "coop" ? 1 : 0));
-        battle.spawnTimer -= dt;
-        if (aliveCount < targetAlive && battle.spawnTimer <= 0) {
-          battle.spawnTimer = Math.max(0.55, 1.65 - battle.dangerTier * 0.08);
-          const coopBoost = mode === "coop" ? 1.3 : 1.0;
-          const hpScale = (1 + (battle.dangerTier - 1) * 0.16) * coopBoost;
-          const atkScale = 1 + (battle.dangerTier - 1) * 0.1;
-          const pool = battle.dangerTier <= 1
-            ? ENEMY_ROSTER.filter((e) => e.role === "mob" && e.line === "normal")
-            : ENEMY_ROSTER.filter((e) => e.role === "mob");
-          const tpl = pool[Math.floor(Math.random() * pool.length)];
-          const ang = Math.random() * Math.PI * 2;
-          const dist = Math.max(hero.visionRadius + 90, 420) + Math.random() * 140;
-          const sx = Math.max(WALK_LEFT + 20, Math.min(WALK_RIGHT - 20, hero.x + Math.cos(ang) * dist));
-          const sy = Math.max(WALK_TOP + 20, Math.min(WALK_BOTTOM - 20, hero.y + Math.sin(ang) * dist * 0.72));
-          const vr = Math.random();
-          const vKey = battle.dangerTier >= 2 && vr > 0.88 ? "elite" : vr > 0.7 ? "champion" : "normal";
-          spawnEnemy(tpl, hpScale, atkScale, sx, sy, vKey);
+        const waveGoal = battle.dangerTier * 12;
+
+        // If wave kill goal reached, stop spawning & wait until remaining enemies are cleared
+        if (battle.kills >= waveGoal) {
+          battle.waveClearReady = true;
+          if (aliveCount === 0 && !battle.portal) {
+            const px = WALK_LEFT + 140 + Math.random() * (WALK_RIGHT - WALK_LEFT - 280);
+            const py = WALK_TOP + 120 + Math.random() * (WALK_BOTTOM - WALK_TOP - 240);
+            battle.portal = { x: px, y: py, animT: 0 };
+            showBanner("🚪 ประตูเปิดแล้ว! เดินเข้าไปเพื่อไปด่านต่อไป", true);
+          }
+        } else {
+          const targetAlive = Math.min(13, 4 + Math.floor(battle.dangerTier * 0.85) + (mode === "coop" ? 1 : 0));
+          battle.spawnTimer -= dt;
+          if (aliveCount < targetAlive && battle.spawnTimer <= 0) {
+            battle.spawnTimer = Math.max(0.55, 1.65 - battle.dangerTier * 0.08);
+            const coopBoost = mode === "coop" ? 1.3 : 1.0;
+            const hpScale = (1 + (battle.dangerTier - 1) * 0.16) * coopBoost;
+            const atkScale = 1 + (battle.dangerTier - 1) * 0.1;
+            const pool = battle.dangerTier <= 1
+              ? ENEMY_ROSTER.filter((e) => e.role === "mob" && e.line === "normal")
+              : ENEMY_ROSTER.filter((e) => e.role === "mob");
+            const tpl = pool[Math.floor(Math.random() * pool.length)];
+            const ang = Math.random() * Math.PI * 2;
+            const dist = Math.max(hero.visionRadius + 90, 420) + Math.random() * 140;
+            const sx = Math.max(WALK_LEFT + 20, Math.min(WALK_RIGHT - 20, hero.x + Math.cos(ang) * dist));
+            const sy = Math.max(WALK_TOP + 20, Math.min(WALK_BOTTOM - 20, hero.y + Math.sin(ang) * dist * 0.72));
+            const vr = Math.random();
+            const vKey = battle.dangerTier >= 2 && vr > 0.88 ? "elite" : vr > 0.7 ? "champion" : "normal";
+            spawnEnemy(tpl, hpScale, atkScale, sx, sy, vKey);
+          }
+          if (battle.kills >= battle.nextBossKill) {
+            battle.nextBossKill += 32 + battle.dangerTier * 4;
+            const bPool = ENEMY_ROSTER.filter((e) => e.role === "boss" || e.role === "miniboss");
+            const bTpl = bPool[Math.floor(Math.random() * bPool.length)];
+            const bHp = (1 + battle.dangerTier * 0.16) * (mode === "coop" ? 1.25 : 1.0);
+            const bx = Math.max(WALK_LEFT + 40, Math.min(WALK_RIGHT - 40, hero.x + (hero.facing >= 0 ? 480 : -480)));
+            spawnEnemy(bTpl, bHp, 1 + battle.dangerTier * 0.09, bx, hero.y, "boss");
+            showBanner(`👑 ${bTpl.name} บุกเข้ามาแล้ว!`, true);
+          }
         }
-        // Periodic Boss injection inside non-stop stream!
-        if (battle.kills >= battle.nextBossKill) {
-          battle.nextBossKill += 32 + battle.dangerTier * 4;
-          const bPool = ENEMY_ROSTER.filter((e) => e.role === "boss" || e.role === "miniboss");
-          const bTpl = bPool[Math.floor(Math.random() * bPool.length)];
-          const bHp = (1 + battle.dangerTier * 0.16) * (mode === "coop" ? 1.25 : 1.0);
-          const bx = Math.max(WALK_LEFT + 40, Math.min(WALK_RIGHT - 40, hero.x + (hero.facing >= 0 ? 480 : -480)));
-          spawnEnemy(bTpl, bHp, 1 + battle.dangerTier * 0.09, bx, hero.y, "boss");
-          applyEnv(true);
-          showBanner(`👑 ${bTpl.name} บุกเข้ามาแล้ว!`, true);
+
+        // Update active portal & trigger stage change ONLY when player walks into it!
+        if (battle.portal) {
+          battle.portal.animT += dt;
+          if (Math.hypot(hero.x - battle.portal.x, hero.y - battle.portal.y) < 76) {
+            battle.portal = null;
+            battle.waveClearReady = false;
+            battle.dangerTier += 1;
+            battle.wave = battle.dangerTier;
+            const wavePill = root.querySelector("#hud-wave-pill");
+            if (wavePill) wavePill.textContent = `♾️ LV.${battle.dangerTier} · สังหาร ${battle.kills}`;
+            applyEnv(true);
+            hero.x = (WALK_LEFT + WALK_RIGHT) / 2;
+            hero.y = (WALK_TOP + WALK_BOTTOM) / 2;
+            showBanner(`🗺️ เข้าสู่ฉากใหม่ (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${battle.dangerTier}`, false);
+          }
         }
       }
     }
@@ -3210,6 +3231,30 @@ function startArena(mode) {
     lightCtx.fillStyle = lg;
     lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
     ctx.drawImage(lightCanvas, 0, 0);
+
+    // Render Glowing Thai Portal Gate when wave is cleared (and guide pointer above darkness if far!)
+    if (battle.portal) {
+      const pt = battle.portal;
+      const pfSet = battle.fxPortal;
+      if (pfSet?.frames?.length) {
+        const fIdx = Math.floor(pt.animT * 4.5) % pfSet.frames.length;
+        const pf = pfSet.frames[fIdx];
+        const pw = 220;
+        const ph = pw * (pfSet.h / Math.max(1, pfSet.w));
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.drawImage(pf, pt.x - camX - pw / 2, pt.y - camY - ph * 0.82, pw, ph);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.font = "900 13px 'Segoe UI', Tahoma, sans-serif";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.lineWidth = 4;
+      ctx.strokeText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 124);
+      ctx.fillStyle = "#fde047";
+      ctx.fillText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 124);
+      ctx.restore();
+    }
 
     // Damage popups with crisp pop-in bounce (drawn ABOVE darkness overlay)
     for (const pp of battle.popups) {
