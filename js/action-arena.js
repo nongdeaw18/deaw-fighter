@@ -30,13 +30,13 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=2";
+} from "./drop-catalog.js?v=3";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Action Wave v1.0";
+const GAME_VER = "Deaw Diablo · v16";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -164,6 +164,10 @@ function defaultProfile() {
 }
 
 function ensureBagMigrated(p) {
+  if (p.guardianId === "music") p.guardianId = "art";
+  if (typeof p.avatar === "string" && (p.avatar.includes("-sheet-") || p.avatar.includes(" idle.png"))) {
+    p.avatar = "";
+  }
   if (!Array.isArray(p.gearBag)) {
     p.gearBag = [];
     for (const [id, lv] of Object.entries(p.ownedGear || {})) {
@@ -565,7 +569,7 @@ function stopLoop() {
 function renderLogin() {
   stopLoop();
   let lbTab = "solo";
-  const avatarSrc = profile.avatar || "./assets/characters/player/tank-avatar.png";
+  const avatarSrc = profile.avatar || "./assets/characters/player/portraits/tank.png";
   root.innerHTML = `
     <div class="aa-outer">
       <div class="aa-stage">
@@ -581,7 +585,7 @@ function renderLogin() {
             <form class="aa-wood-panel aa-login-card" id="aa-login-form" data-ui-win="login">
               <div class="aa-avatar-row">
                 <img class="aa-avatar-img" id="aa-av-preview" src="${esc(avatarSrc)}" alt="avatar">
-                <label class="aa-img-btn aa-btn-yellow" style="height:40px;padding:0 16px;flex:1;">
+                <label class="aa-img-btn aa-btn-yellow" style="height:40px;padding:0 16px;flex:1;color:#2b1602;text-shadow:0 1px 0 rgba(255,255,255,0.7);">
                   อัปโหลดรูปโปรไฟล์
                   <input type="file" id="aa-av-input" accept="image/*" hidden>
                 </label>
@@ -1165,7 +1169,7 @@ function startArena(mode) {
         <!-- Top-Right Coins + Exit -->
         <div class="aa-hud-tr">
           <span class="aa-pill-money" id="hud-run-coins">💰 0</span>
-          <span class="aa-pill-money" style="border-color:#7dd3fc;color:#e0f2fe;" id="hud-time-badge">☀️</span>
+          <span class="aa-pill-money aa-pill-ticket" style="color:#e0f2fe;" id="hud-time-badge">☀️</span>
           <button type="button" id="aa-btn-exit" class="aa-img-btn aa-btn-exit" style="width:76px;height:30px;" title="ออกกลับสหกรณ์">ออก</button>
         </div>
 
@@ -1379,7 +1383,7 @@ function startArena(mode) {
     if (wl) {
       const showWeather = Boolean(battle.weather?.img) && (Boolean(FORCE_WEATHER) || battle.bgIsOutdoor);
       wl.style.backgroundImage = showWeather ? `url("${battle.weather.img}")` : "none";
-      wl.style.opacity = showWeather ? "0.52" : "0";
+      wl.style.opacity = showWeather ? "0.72" : "0";
     }
     const badge = root.querySelector("#hud-time-badge");
     if (badge) {
