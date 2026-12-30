@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v38";
+const GAME_VER = "Deaw Diablo · v39";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1742,6 +1742,7 @@ function startArena(mode) {
   loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; });
   loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; });
   loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
+  loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -2116,6 +2117,7 @@ function startArena(mode) {
       const sp = hero.cls.projectileSpeed * (charged ? 1.2 : 1);
       battle.projectiles.push({
         from: "player",
+        isCharged: charged,
         x: hero.x + dx * 28,
         y: hero.y - 38 + dy * 14,
         vx: dx * sp,
@@ -2468,7 +2470,7 @@ function startArena(mode) {
       ctx.save();
       ctx.globalCompositeOperation = "screen";
       ctx.globalAlpha = Math.min(1, 0.58 + ramp * 0.42);
-      ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.72 + wobbleY, cw, ch);
+      ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.52 + 12 + wobbleY, cw, ch);
       ctx.restore();
     } else if (u === hero && hero.isCharging && auraSheet) {
       const r1 = auraSheet.rowsOut[1];
@@ -3103,6 +3105,19 @@ function startArena(mode) {
     // Real-image Projectiles: element-proj-4x6 for elemental, mage-orb-4x1 for Mage, paper-plane for Archer!
     for (const pr of battle.projectiles) {
       const ang = Math.atan2(pr.vy, pr.vx);
+      if (pr.isCharged && battle.fxChargeBlast?.frames?.length) {
+        const cb = battle.fxChargeBlast;
+        const pf = cb.frames[Math.floor((ts * 0.016) % cb.frames.length)];
+        const drawW = Math.max(120, pr.radius * 7.2);
+        const drawH = drawW * (cb.h / Math.max(1, cb.w));
+        ctx.save();
+        ctx.globalCompositeOperation = cb.blend || "screen";
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+        continue;
+      }
       const eRow = pr.el && Object.hasOwn(ELEM_FX_ROW, pr.el) ? ELEM_FX_ROW[pr.el] : -1;
       const useElem = eRow >= 0 && battle.fxElemProj?.rowsOut?.[eRow]?.length;
       if (!useElem && pr.from === "player" && hero.cls.id === "mage" && battle.fxMageOrb?.frames?.length) {
