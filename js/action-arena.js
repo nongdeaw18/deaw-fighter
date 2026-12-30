@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v36";
+const GAME_VER = "Deaw Diablo · v37";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -445,16 +445,16 @@ function loadSimpleImg(url) {
 const powerStripCache = new Map();
 const powerStripPending = new Map();
 
-function loadPowerStrip4x1(url) {
+function loadPowerStrip4x1(url, cols = 4) {
+  const key = `${url}::${cols}`;
   if (!url) return Promise.resolve(null);
-  if (powerStripCache.has(url)) return Promise.resolve(powerStripCache.get(url));
-  if (powerStripPending.has(url)) return powerStripPending.get(url);
+  if (powerStripCache.has(key)) return Promise.resolve(powerStripCache.get(key));
+  if (powerStripPending.has(key)) return powerStripPending.get(key);
   const prom = new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        const cols = 4;
         const cw = Math.floor(img.naturalWidth / cols);
         const ch = img.naturalHeight;
         // Sample corner to detect white vs black vs already-transparent background
@@ -491,7 +491,7 @@ function loadPowerStrip4x1(url) {
           frames.push(cv);
         }
         const out = { frames, w: cw, h: ch, blend: isBlackBg ? "screen" : "source-over" };
-        powerStripCache.set(url, out);
+        powerStripCache.set(key, out);
         resolve(out);
       } catch {
         resolve(null);
@@ -500,7 +500,7 @@ function loadPowerStrip4x1(url) {
     img.onerror = () => resolve(null);
     img.src = url;
   });
-  powerStripPending.set(url, prom);
+  powerStripPending.set(key, prom);
   return prom;
 }
 
@@ -1741,6 +1741,7 @@ function startArena(mode) {
   loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; });
   loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; });
   loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; });
+  loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -2451,8 +2452,24 @@ function startArena(mode) {
       ctx.restore();
     }
 
-    // Charge Aura Pillar (Row 2 of 6x4 sheet) when Hero holds Attack to charge
-    if (u === hero && hero.isCharging && auraSheet) {
+    // Charge Aura (8x1 black-bg strip): ramp frames 1->7 while holding, hold frame 7 & wobble until release!
+    if (u === hero && hero.isCharging && battle.fxChargeAura?.frames?.length >= 7) {
+      const ca = battle.fxChargeAura;
+      const ramp = Math.min(1, hero.chargeHold / 0.6);
+      const isMax = ramp >= 1;
+      const fIdx = isMax ? 6 : Math.min(6, Math.floor(ramp * 7));
+      const wobbleX = isMax ? Math.sin(ts * 0.045) * 4.5 : 0;
+      const wobbleY = isMax ? Math.cos(ts * 0.055) * 3.0 : 0;
+      const scalePulse = isMax ? (1 + Math.sin(ts * 0.032) * 0.07) : (0.9 + ramp * 0.12);
+      const pf = ca.frames[fIdx];
+      const cw = 185 * sc * scalePulse;
+      const ch = cw * (ca.h / Math.max(1, ca.w));
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = Math.min(1, 0.55 + ramp * 0.45);
+      ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.72 + wobbleY, cw, ch);
+      ctx.restore();
+    } else if (u === hero && hero.isCharging && auraSheet) {
       const r1 = auraSheet.rowsOut[1];
       const af1 = r1[Math.floor(u.animT * 10) % r1.length];
       const pw = 132 * sc;
