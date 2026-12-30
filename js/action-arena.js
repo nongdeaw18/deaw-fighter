@@ -37,20 +37,20 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v47";
+const GAME_VER = "Deaw Diablo · v48";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
-const WORLD_W = 2800;
-const WORLD_H = 1575; // Exact 16:9 matching action-courtyard.jpg (zero stretching!)
-const WALK_TOP = 500;
-const WALK_BOTTOM = 1500;
-const WALK_LEFT = 190;
-const WALK_RIGHT = 2690;
+const WORLD_W = 1920;
+const WORLD_H = 1080; // Exact 16:9 zoomed-out view (shows way more stage & aligns golden boundary with drainage pipe!)
+const WALK_TOP = 340;
+const WALK_BOTTOM = 1020;
+const WALK_LEFT = 120;
+const WALK_RIGHT = 1800;
 
 // Smooth Radial Light Radius / Darkness Overlay Config (easy to tweak)
-const LIGHT_INNER_RADIUS = 105; // 100% clear area radius around player (px)
-const LIGHT_OUTER_RADIUS = 385; // full darkness radius around player (px)
+const LIGHT_INNER_RADIUS = 135; // 100% clear area radius around player (px)
+const LIGHT_OUTER_RADIUS = 460; // full darkness radius around player (px)
 const LIGHT_FLICKER_AMP = 8;    // gentle subtle breathing amplitude (px)
 // Foreground & Weather Config (disabled temporarily for max FPS)
 const ENABLE_FOREGROUND = false; // disabled temporarily per request
