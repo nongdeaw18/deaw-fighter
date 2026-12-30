@@ -33,11 +33,11 @@ import {
 } from "./drop-catalog.js?v=11";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
-import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=1";
+import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v29";
+const GAME_VER = "Deaw Diablo · v30";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;

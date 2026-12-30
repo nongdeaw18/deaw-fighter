@@ -5,7 +5,7 @@
  *  - Instant zero-setup testing across tabs/same device via BroadcastChannel + localStorage when offline
  *  - 4-digit room codes + shareable ?room=XXXX invite links + Host start + Rally sync
  */
-import { FIREBASE_RTDB_URL } from "../config.js";
+import { FIREBASE_RTDB_URL } from "../config.js?v=2";
 
 const LOCAL_ROOMS_KEY = "dsf_diablo_rooms_v1";
 const BC_NAME = "dsf_diablo_room_bus";
