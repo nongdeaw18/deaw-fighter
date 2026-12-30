@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v35";
+const GAME_VER = "Deaw Diablo · v36";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1580,7 +1580,7 @@ function startArena(mode) {
             <img src="${esc(guardian.portrait || "./assets/ui/stand.webp")}" alt="${esc(guardian.name)}">
             <div class="aa-cd-mask" id="cd-stand" style="display:none;"></div>
           </button>
-          <button type="button" class="aa-ctrl-btn aa-btn-pet" id="btn-act-pet" aria-label="สัตว์เลี้ยง">
+          <button type="button" class="aa-ctrl-btn aa-btn-pet" id="btn-act-pet" aria-label="สัตว์เลี้ยง" style="display:none;">
             <img src="${esc(hStats.pet?.img || "./assets/ui/btn20/pet.png")}" alt="Pet">
             <div class="aa-cd-mask" id="cd-pet" style="display:none;"></div>
           </button>
@@ -1740,7 +1740,7 @@ function startArena(mode) {
   loadProps5x2("./assets/props/heavy-5x2.png").then((s) => { if (battle) battle.heavyProps = s; });
   loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; });
   loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; });
-  loadCombatFxGrid("./assets/effects/combat/paper-plane-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPlane = s; });
+  loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -3100,7 +3100,20 @@ function startArena(mode) {
         ctx.restore();
         continue;
       }
-      const fxSet = useElem ? battle.fxElemProj : (battle.fxPlane || battle.fxPunch);
+      if (!useElem && pr.from === "player" && hero.cls.id === "archer" && battle.fxArcherArrow?.frames?.length) {
+        const aa = battle.fxArcherArrow;
+        const pf = aa.frames[Math.floor((ts * 0.012) % aa.frames.length)];
+        const drawW = Math.max(82, pr.radius * 6.4);
+        const drawH = drawW * (aa.h / Math.max(1, aa.w));
+        ctx.save();
+        ctx.globalCompositeOperation = aa.blend || "screen";
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+        continue;
+      }
+      const fxSet = useElem ? battle.fxElemProj : battle.fxPunch;
       const frames = useElem ? battle.fxElemProj.rowsOut[eRow] : fxSet?.rowsOut?.[0];
       if (frames?.length) {
         const fIdx = Math.floor(((ts * 0.012) % frames.length));
