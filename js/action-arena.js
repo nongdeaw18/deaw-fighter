@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v54";
+const GAME_VER = "Deaw Diablo · v55";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -97,8 +97,8 @@ function pickRandomStage(prevSrc = "") {
   return {
     src,
     isOutdoor: src.includes("/outdoor/"),
-    flipX: Math.random() < 0.5,
-    flipY: Math.random() < 0.5,
+    flipX: false,
+    flipY: false,
   };
 }
 
@@ -3011,8 +3011,8 @@ function startArena(mode) {
       for (let ty = 0; ty < 2; ty++) {
         for (let tx = 0; tx < 2; tx++) {
           ctx.save();
-          const fx = (tx % 2 === 1) !== Boolean(battle.bgFlipX);
-          const fy = (ty % 2 === 1) !== Boolean(battle.bgFlipY);
+          const fx = tx === 1;
+          const fy = ty === 1;
           const dx = tx * tileW;
           const dy = ty * tileH;
           ctx.translate(dx + (fx ? tileW : 0), dy + (fy ? tileH : 0));
