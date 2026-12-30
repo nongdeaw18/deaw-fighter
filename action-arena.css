@@ -51,17 +51,17 @@ html, body {
 .aa-img-btn:active:not(:disabled) { transform: scale(0.95); }
 .aa-img-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.4); }
 
-.aa-btn-green { background-image: url("./assets/ui/ui-btn-green.webp"); }
-.aa-btn-yellow { background-image: url("./assets/ui/ui-btn-yellow.webp"); color: #2b1602; text-shadow: 0 1px 0 rgba(255,255,255,0.45); }
-.aa-btn-red { background-image: url("./assets/ui/ui-btn-red.webp"); }
-.aa-btn-back { background-image: url("./assets/ui/btn20/back.png"); font-size: 0; }
-.aa-btn-play { background-image: url("./assets/ui/btn20/play.png"); font-size: 0; }
-.aa-btn-battle { background-image: url("./assets/ui/btn20/battle.png"); font-size: 0; }
-.aa-btn-rank { background-image: url("./assets/ui/btn20/rank.png"); font-size: 0; }
-.aa-btn-upgrade { background-image: url("./assets/ui/btn20/upgrade.png"); font-size: 0; }
-.aa-btn-buy { background-image: url("./assets/ui/btn20/buy.png"); font-size: 0; }
-.aa-btn-equip { background-image: url("./assets/ui/btn20/equip.png"); font-size: 0; }
-.aa-btn-exit { background-image: url("./assets/ui/btn20/exit.png"); font-size: 0; }
+.aa-btn-green { background-image: url("./assets/ui/school-pack/btn-scroll-green.png"); color: #fefce8; text-shadow: 0 2px 3px rgba(0,0,0,0.9); }
+.aa-btn-yellow { background-image: url("./assets/ui/school-pack/btn-scroll-gold.png"); color: #2b1602; text-shadow: 0 1px 0 rgba(255,255,255,0.45); }
+.aa-btn-red { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); color: #fff1f2; text-shadow: 0 2px 3px rgba(0,0,0,0.9); }
+.aa-btn-back { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); font-size: 12px; color: #fef2f2; text-shadow: 0 2px 3px rgba(0,0,0,0.9); }
+.aa-btn-play { background-image: url("./assets/ui/school-pack/btn-scroll-green.png"); font-size: 16px; color: #fefce8; text-shadow: 0 2px 4px rgba(0,0,0,0.9); }
+.aa-btn-battle { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); font-size: 14px; color: #fff; }
+.aa-btn-rank { background-image: url("./assets/ui/school-pack/btn-scroll-gold.png"); font-size: 13px; color: #2b1602; }
+.aa-btn-upgrade { background-image: url("./assets/ui/school-pack/btn-scroll-gold.png"); font-size: 12px; color: #2b1602; }
+.aa-btn-buy { background-image: url("./assets/ui/school-pack/btn-scroll-green.png"); font-size: 12px; color: #fff; }
+.aa-btn-equip { background-image: url("./assets/ui/school-pack/btn-scroll-blue.png"); font-size: 12px; color: #fff; }
+.aa-btn-exit { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); font-size: 11px; color: #fff; text-shadow: 0 1px 3px #000; }
 
 .aa-wood-panel {
   background: url("./assets/ui/ui-panel-wood.webp") center / 100% 100% no-repeat;
@@ -73,14 +73,16 @@ html, body {
   color: #2c1810;
 }
 .aa-pill-money {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 12px; border-radius: 999px;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1.5px solid #f5c451;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 16px; border: none;
+  background: url("./assets/ui/school-pack/bar-wood-crest.png") center / 100% 100% no-repeat;
   color: #fde047; font-size: clamp(11px, 1.8vh, 13px); font-weight: 900;
+  text-shadow: 0 2px 3px rgba(0,0,0,0.9);
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,0.55));
 }
 .aa-pill-ticket {
-  border-color: #c084fc; color: #e9d5ff;
+  background-image: url("./assets/ui/school-pack/bar-blue-crest.png");
+  color: #e9d5ff;
 }
 
 .aa-top-tools {
@@ -133,13 +135,14 @@ html, body {
 }
 .aa-lb-tabs { display: flex; gap: 4px; }
 .aa-tab-pill {
-  flex: 1; padding: 4px 6px; border-radius: 8px;
-  border: 1.5px solid rgba(250,204,21,0.45);
-  background: rgba(15, 23, 42, 0.72); color: #cbd5e1;
-  font-size: clamp(10px, 1.6vh, 12px); font-weight: 800; cursor: pointer;
+  flex: 1; padding: 6px 10px; border: none;
+  background: url("./assets/ui/school-pack/btn-scroll-blue.png") center / 100% 100% no-repeat;
+  color: #e2e8f0; text-shadow: 0 1px 2px #000;
+  font-size: clamp(10px, 1.6vh, 12px); font-weight: 900; cursor: pointer;
 }
 .aa-tab-pill.active {
-  background: linear-gradient(180deg, #facc15, #d97706); color: #1f1003; border-color: #fef08a;
+  background-image: url("./assets/ui/school-pack/btn-scroll-gold.png");
+  color: #2b1602; text-shadow: 0 1px 0 rgba(255,255,255,0.4);
 }
 .aa-lb-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .aa-lb-row {
@@ -244,13 +247,15 @@ html, body {
 
 .aa-prep-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .aa-prep-tab {
-  position: relative; flex: 1; padding: 7px 8px; border-radius: 10px;
-  border: 1.5px solid rgba(250,204,21,0.45);
-  background: rgba(30, 41, 59, 0.88); color: #cbd5e1;
+  position: relative; flex: 1; padding: 9px 12px; border: none;
+  background: url("./assets/ui/school-pack/bar-blue-crest.png") center / 100% 100% no-repeat;
+  color: #e2e8f0; text-shadow: 0 1px 3px #000;
   font-size: clamp(11px, 1.85vh, 13px); font-weight: 900; cursor: pointer;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45));
 }
 .aa-prep-tab.active {
-  background: linear-gradient(180deg, #f59e0b, #b45309); color: #fffbeb; border-color: #fef08a;
+  background-image: url("./assets/ui/school-pack/btn-scroll-gold.png");
+  color: #2b1602; text-shadow: 0 1px 0 rgba(255,255,255,0.45);
 }
 .aa-dot-badge {
   position: absolute; top: -4px; right: -4px; width: 12px; height: 12px;
@@ -290,22 +295,27 @@ html, body {
 .aa-gear-row.equipped { border-color: #facc15; background: rgba(120, 53, 15, 0.34); }
 .aa-gear-row img { width: 42px; height: 42px; object-fit: contain; }
 .aa-act-btn {
-  padding: 5px 10px; border-radius: 8px; border: 1.5px solid #f5c451;
-  background: linear-gradient(180deg, #1d4ed8, #1e3a8a); color: #fff;
+  padding: 7px 14px; border: none;
+  background: url("./assets/ui/school-pack/btn-scroll-blue.png") center / 100% 100% no-repeat;
+  color: #fff; text-shadow: 0 1px 2px #000;
   font-size: 11px; font-weight: 900; cursor: pointer; white-space: nowrap;
 }
-.aa-act-btn.green { background: linear-gradient(180deg, #16a34a, #166534); border-color: #86efac; }
-.aa-act-btn.amber { background: linear-gradient(180deg, #d97706, #92400e); border-color: #fde047; }
-.aa-act-btn.purple { background: linear-gradient(180deg, #9333ea, #581c87); border-color: #e9d5ff; }
-.aa-act-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.aa-act-btn.green { background-image: url("./assets/ui/school-pack/btn-scroll-green.png"); color: #fefce8; }
+.aa-act-btn.amber { background-image: url("./assets/ui/school-pack/btn-scroll-gold.png"); color: #2b1602; text-shadow: 0 1px 0 rgba(255,255,255,0.4); }
+.aa-act-btn.purple { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); color: #fff1f2; }
+.aa-act-btn:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.5); }
 
 .aa-subtabs { display: flex; gap: 5px; margin-bottom: 7px; flex-wrap: wrap; }
 .aa-subtab {
-  padding: 4px 10px; border-radius: 999px;
-  border: 1px solid #475569; background: rgba(15,23,42,0.85); color: #cbd5e1;
-  font-size: 11px; font-weight: 800; cursor: pointer;
+  padding: 5px 13px; border: none;
+  background: url("./assets/ui/school-pack/med-blue-pill.png") center / 100% 100% no-repeat;
+  color: #e2e8f0; text-shadow: 0 1px 2px #000;
+  font-size: 11px; font-weight: 900; cursor: pointer;
 }
-.aa-subtab.active { background: #38bdf8; color: #082f49; border-color: #bae6fd; }
+.aa-subtab.active {
+  background-image: url("./assets/ui/school-pack/btn-scroll-gold.png");
+  color: #2b1602; text-shadow: 0 1px 0 rgba(255,255,255,0.4);
+}
 
 /* SCREEN 4: REAL-TIME ARENA HUD (HTML/DOM + Real Assets ONLY) */
 .aa-hud-tl {
@@ -341,12 +351,16 @@ html, body {
   pointer-events: none;
 }
 .aa-wave-pill {
-  padding: 4px 16px; border-radius: 999px;
-  background: rgba(15, 23, 42, 0.88); border: 2px solid #f5c451;
+  padding: 7px 26px; border: none;
+  background: url("./assets/ui/school-pack/bar-wood-crest.png") center / 100% 100% no-repeat;
   color: #fde047; font-size: clamp(11px, 2vh, 14px); font-weight: 900;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+  text-shadow: 0 2px 4px #000;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.68));
 }
-.aa-wave-pill.boss { border-color: #ef4444; color: #fca5a5; background: rgba(69, 10, 10, 0.9); }
+.aa-wave-pill.boss {
+  background-image: url("./assets/ui/school-pack/btn-scroll-red.png");
+  color: #fff1f2;
+}
 .aa-boss-bar-wrap {
   width: clamp(180px, 32vw, 310px);
   padding: 3px 8px; border-radius: 10px;
@@ -362,15 +376,15 @@ html, body {
 .aa-wave-banner {
   position: absolute; top: 22%; left: 50%; transform: translate(-50%, -50%) scale(0.85);
   z-index: 50; pointer-events: none; opacity: 0;
-  padding: 8px 28px; border-radius: 14px;
-  background: linear-gradient(180deg, rgba(100,33,25,0.92), rgba(36,10,7,0.94));
-  border: 2px solid #facc15;
+  padding: 14px 40px; border: none;
+  background: url("./assets/ui/school-pack/bar-wood-crest.png") center / 100% 100% no-repeat;
   color: #fde047; font-size: clamp(18px, 4.2vh, 30px); font-weight: 900;
   text-shadow: 0 3px 8px #000;
+  filter: drop-shadow(0 10px 22px rgba(0,0,0,0.75));
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 .aa-wave-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.aa-wave-banner.boss { border-color: #ef4444; color: #fecaca; }
+.aa-wave-banner.boss { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); color: #fff1f2; }
 
 /* Virtual Joystick (Left) — Real assets joy.webp + thumb.webp */
 .aa-joy-zone {
