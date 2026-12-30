@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v50";
+const GAME_VER = "Deaw Diablo · v51";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1757,7 +1757,7 @@ function startArena(mode) {
   loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
   loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; });
   loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; });
-  loadPowerStrip4x1("./assets/effects/combat/stage-portal-4x1.jpg", 4).then((s) => { if (battle) battle.fxPortal = s; });
+  loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4).then((s) => { if (battle) battle.fxPortal = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -2878,7 +2878,7 @@ function startArena(mode) {
             const px = WALK_LEFT + 140 + Math.random() * (WALK_RIGHT - WALK_LEFT - 280);
             const py = WALK_TOP + 120 + Math.random() * (WALK_BOTTOM - WALK_TOP - 240);
             battle.portal = { x: px, y: py, animT: 0 };
-            showBanner("🚪 ประตูเปิดแล้ว! เดินเข้าไปเพื่อไปด่านต่อไป", true);
+            showBanner("🚩 จงค้นหาธงผู้พิชิต!", true);
           }
         } else {
           const targetAlive = Math.min(13, 4 + Math.floor(battle.dangerTier * 0.85) + (mode === "coop" ? 1 : 0));
@@ -3248,9 +3248,9 @@ function startArena(mode) {
       ctx.font = "900 13px 'Segoe UI', Tahoma, sans-serif";
       ctx.textAlign = "center";
       ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.lineWidth = 4;
-      ctx.strokeText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 196);
+      ctx.strokeText("🚩 ธงผู้พิชิต", pt.x - camX, pt.y - camY - 172);
       ctx.fillStyle = "#fde047";
-      ctx.fillText("🚪 เข้าประตูไปด่านต่อไป", pt.x - camX, pt.y - camY - 196);
+      ctx.fillText("🚩 ธงผู้พิชิต", pt.x - camX, pt.y - camY - 172);
       ctx.restore();
     }
 
