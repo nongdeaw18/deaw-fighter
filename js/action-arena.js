@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v41";
+const GAME_VER = "Deaw Diablo · v42";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -2487,6 +2487,10 @@ function startArena(mode) {
     if (frame) {
       ctx.save();
       if (u.variant?.filter && u.variant.filter !== "none") ctx.filter = u.variant.filter;
+      if (u.role === "boss" && u.hp > 0) {
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 22 + Math.sin(performance.now() * 0.008) * 6;
+      }
       const isRun = u.state === "run";
       const isWalk = u.state === "walk";
       const runBob = isRun ? -Math.abs(Math.sin(u.animT * 14)) * 7 : isWalk ? -Math.abs(Math.sin(u.animT * 9)) * 3 : 0;
@@ -3031,6 +3035,11 @@ function startArena(mode) {
             ctx.fillStyle = "rgba(0,0,0,0.68)"; ctx.fillRect(bx, by, bw, 6);
             ctx.fillStyle = e.role === "miniboss" ? "#f97316" : "#ef4444";
             ctx.fillRect(bx, by, bw * (e.hp / Math.max(1, e.maxHp)), 6);
+            if (e.role === "miniboss") {
+              ctx.font = "14px sans-serif";
+              ctx.textAlign = "right";
+              ctx.fillText("👑", bx - 3, by + 8);
+            }
           }
         },
       });
@@ -3251,7 +3260,7 @@ function startArena(mode) {
     if (bWrap) {
       if (boss) {
         bWrap.style.display = "block";
-        root.querySelector("#hud-boss-name").textContent = `${LINES[boss.line].icon}${ELEMENTS[boss.element].icon} ${boss.name}`;
+        root.querySelector("#hud-boss-name").textContent = `👑 ${LINES[boss.line].icon}${ELEMENTS[boss.element].icon} ${boss.name}`;
         root.querySelector("#hud-boss-hp-txt").textContent = `${Math.ceil(boss.hp)}/${boss.maxHp}`;
         root.querySelector("#hud-boss-fill").style.width = `${Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100)}%`;
       } else {
