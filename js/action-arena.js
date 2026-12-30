@@ -41,18 +41,18 @@ const GAME_VER = "Action Wave v1.0";
 const ARENA_W = 1280;
 const ARENA_H = 720;
 const WORLD_W = 2800;
-const WORLD_H = 1600;
-const WALK_TOP = 160;
-const WALK_BOTTOM = 1520;
-const WALK_LEFT = 80;
-const WALK_RIGHT = 2720;
+const WORLD_H = 1575; // Exact 16:9 matching action-courtyard.jpg (zero stretching!)
+const WALK_TOP = 500;
+const WALK_BOTTOM = 1500;
+const WALK_LEFT = 190;
+const WALK_RIGHT = 2690;
 
 // Smooth Radial Light Radius / Darkness Overlay Config (easy to tweak)
 const LIGHT_INNER_RADIUS = 105; // 100% clear area radius around player (px)
 const LIGHT_OUTER_RADIUS = 385; // full darkness radius around player (px)
 const LIGHT_FLICKER_AMP = 8;    // gentle subtle breathing amplitude (px)
-// Seamless repeating background tile (swap path anytime when adding new tile)
-const SEAMLESS_BG_TILE = "";    // empty = use current stage background image with normal repeat
+// Action Wave Arena Background (drawn once cleanly at exact 16:9, zero mirroring / zero seams)
+const SEAMLESS_BG_TILE = "./assets/stages/action-courtyard.jpg";
 
 const STAGE_BGS = [
   "./assets/stages/001.jpeg",
@@ -1179,8 +1179,8 @@ function startArena(mode) {
   let bgPatternSrc = "";
 
   const hero = {
-    x: mode === "pvp" ? WORLD_W / 2 - 260 : WORLD_W / 2,
-    y: WORLD_H / 2,
+    x: mode === "pvp" ? WORLD_W / 2 - 220 : WORLD_W / 2,
+    y: Math.round((WALK_TOP + WALK_BOTTOM) / 2),
     z: 0,
     vz: 0,
     vx: 0,
@@ -2255,18 +2255,11 @@ function startArena(mode) {
     }
     ctx.translate(-camX, -camY);
 
-    // Seamless normal repeat background anchored to world coordinates (NO mirroring / NO stretching)
+    // Draw single clean full-world 16:9 courtyard background (NO mirroring / NO repeated buildings / NO stretching)
     const bgSrc = SEAMLESS_BG_TILE || root.querySelector("#aa-arena-bg")?.getAttribute("src") || STAGE_BGS[0];
     const bgImg = loadSimpleImg(bgSrc);
     if (bgImg?.complete && bgImg.naturalWidth > 0) {
-      if (bgPatternSrc !== bgSrc || !bgPattern) {
-        bgPattern = ctx.createPattern(bgImg, "repeat");
-        bgPatternSrc = bgSrc;
-      }
-      if (bgPattern) {
-        ctx.fillStyle = bgPattern;
-        ctx.fillRect(camX, camY, ARENA_W, ARENA_H);
-      }
+      ctx.drawImage(bgImg, 0, 0, WORLD_W, WORLD_H);
     }
     // Soft glowing arena boundary line (instead of flat box)
     ctx.save();
