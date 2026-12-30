@@ -30,13 +30,13 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=9";
+} from "./drop-catalog.js?v=10";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v26";
+const GAME_VER = "Deaw Diablo · v27";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -51,9 +51,10 @@ const WALK_RIGHT = 2690;
 const LIGHT_INNER_RADIUS = 105; // 100% clear area radius around player (px)
 const LIGHT_OUTER_RADIUS = 385; // full darkness radius around player (px)
 const LIGHT_FLICKER_AMP = 8;    // gentle subtle breathing amplitude (px)
-// Foreground & Weather Test Config (easy to toggle anytime)
+// Foreground & Weather Config (disabled temporarily for max FPS)
 const ENABLE_FOREGROUND = false; // disabled temporarily per request
-const FORCE_WEATHER = "rain";    // "" = random outdoor weather, "rain" = force rain for testing
+const ENABLE_WEATHER = false;    // all weather disabled temporarily per request
+const FORCE_WEATHER = "";        // "" = no forced weather
 // Action Wave Arena Background (drawn once cleanly at exact 16:9, zero mirroring / zero seams)
 const SEAMLESS_BG_TILE = "./assets/stages/action-courtyard.jpg";
 
@@ -500,6 +501,120 @@ function loadPowerStrip4x1(url) {
   });
   powerStripPending.set(url, prom);
   return prom;
+}
+
+/* ==================== 5x2 SCHOOL PROP SHEET LOADER (WHITE BG KEY) ==================== */
+const propCache = new Map();
+function loadProps5x2(url) {
+  if (propCache.has(url)) return Promise.resolve(propCache.get(url));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const cols = 5, rows = 2;
+        const cw = Math.floor(img.naturalWidth / cols);
+        const ch = Math.floor(img.naturalHeight / rows);
+        const targetH = Math.min(ch, 160);
+        const sc = targetH / Math.max(1, ch);
+        const dw = Math.max(1, Math.round(cw * sc));
+        const dh = Math.max(1, Math.round(ch * sc));
+        const list = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const cv = document.createElement("canvas");
+            cv.width = dw; cv.height = dh;
+            const cctx = cv.getContext("2d", { willReadFrequently: true });
+            cctx.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, dw, dh);
+            const id = cctx.getImageData(0, 0, dw, dh);
+            const d = id.data;
+            const visited = new Uint8Array(dw * dh);
+            const qx = new Int16Array(dw * dh);
+            const qy = new Int16Array(dw * dh);
+            let head = 0, tail = 0;
+            const push = (x, y) => {
+              const i = y * dw + x;
+              if (visited[i]) return;
+              visited[i] = 1;
+              qx[tail] = x; qy[tail] = y; tail++;
+            };
+            for (let x = 0; x < dw; x++) { push(x, 0); push(x, dh - 1); }
+            for (let y = 0; y < dh; y++) { push(0, y); push(dw - 1, y); }
+            while (head < tail) {
+              const x = qx[head], y = qy[head]; head++;
+              const off = (y * dw + x) * 4;
+              const rr = d[off], gg = d[off + 1], bb = d[off + 2];
+              if (rr > 218 && gg > 218 && bb > 218 && Math.abs(rr - gg) < 28 && Math.abs(gg - bb) < 28) {
+                d[off + 3] = 0;
+                if (x > 0) push(x - 1, y);
+                if (x < dw - 1) push(x + 1, y);
+                if (y > 0) push(x, y - 1);
+                if (y < dh - 1) push(x, y + 1);
+              }
+            }
+            cctx.putImageData(id, 0, 0);
+            list.push(cv);
+          }
+        }
+        const out = { list, w: dw, h: dh };
+        propCache.set(url, out);
+        resolve(out);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function generatePropPattern(heroX, heroY) {
+  const patterns = ["line", "diagonal", "triangle", "square", "circle", "scatter"];
+  const pat = patterns[Math.floor(Math.random() * patterns.length)];
+  const cx = (WALK_LEFT + WALK_RIGHT) / 2;
+  const cy = (WALK_TOP + WALK_BOTTOM) / 2;
+  const pts = [];
+  if (pat === "line") {
+    for (let i = -2; i <= 2; i++) pts.push([cx + i * 240, cy + (Math.random() < 0.5 ? -160 : 160)]);
+  } else if (pat === "diagonal") {
+    for (let i = -2; i <= 2; i++) pts.push([cx + i * 210, cy + i * 115]);
+  } else if (pat === "triangle") {
+    pts.push([cx, cy - 260], [cx - 320, cy + 200], [cx + 320, cy + 200]);
+  } else if (pat === "square") {
+    pts.push([cx - 340, cy - 220], [cx + 340, cy - 220], [cx - 340, cy + 220], [cx + 340, cy + 220]);
+  } else if (pat === "circle") {
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI * 2) / 6;
+      pts.push([cx + Math.cos(a) * 340, cy + Math.sin(a) * 230]);
+    }
+  }
+  // Add balanced scatter props up to 10 total, keeping safe distance from hero & each other
+  const out = [];
+  const tryAdd = (x, y, forceHeavy = null) => {
+    const px = Math.max(WALK_LEFT + 70, Math.min(WALK_RIGHT - 70, x));
+    const py = Math.max(WALK_TOP + 70, Math.min(WALK_BOTTOM - 70, y));
+    if (Math.hypot(px - heroX, py - heroY) < 220) return false;
+    if (out.some((o) => Math.hypot(o.x - px, o.y - py) < 130)) return false;
+    const isHeavy = forceHeavy !== null ? forceHeavy : Math.random() < 0.5;
+    out.push({
+      x: px,
+      y: py,
+      isHeavy,
+      idx: Math.floor(Math.random() * 10),
+      r: isHeavy ? 38 : 28,
+      scale: isHeavy ? 0.92 : 0.72,
+    });
+    return true;
+  };
+  for (const [px, py] of pts) tryAdd(px, py, true);
+  let guard = 0;
+  while (out.length < 10 && guard < 80) {
+    guard++;
+    const rx = WALK_LEFT + 90 + Math.random() * (WALK_RIGHT - WALK_LEFT - 180);
+    const ry = WALK_TOP + 90 + Math.random() * (WALK_BOTTOM - WALK_TOP - 180);
+    tryAdd(rx, ry);
+  }
+  return out;
 }
 
 /* ==================== 4x2 ELEMENTAL FOOT AURA LOADER (assets/effects/auras/*.jpg) ==================== */
@@ -1462,6 +1577,9 @@ function startArena(mode) {
     projectiles: [],
     telegraphs: [],
     loots: [],
+    props: [],
+    heavyProps: null,
+    liftProps: null,
     popups: [],
     slashFx: [],
     runCoins: 0,
@@ -1500,6 +1618,9 @@ function startArena(mode) {
     loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; });
   }
   if (guardian.powerFx) loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; });
+  loadProps5x2("./assets/props/heavy-5x2.png").then((s) => { if (battle) battle.heavyProps = s; });
+  loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; });
+  battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
   // Spawn AI Allies based on Team Setup Sub-screen!
@@ -1557,14 +1678,15 @@ function startArena(mode) {
         const fgEl = root.querySelector("#aa-fg-layer");
         if (fgEl) fgEl.src = battle.fgSrc;
       }
-      battle.weather = FORCE_WEATHER
+      battle.weather = (ENABLE_WEATHER && FORCE_WEATHER)
         ? (WEATHER_LIST.find((w) => w.id === FORCE_WEATHER) || WEATHER_LIST[0])
-        : (next.isOutdoor ? WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)] : WEATHER_LIST[0]);
+        : (ENABLE_WEATHER && next.isOutdoor ? WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)] : WEATHER_LIST[0]);
       battle.isNight = Math.random() < (next.isOutdoor ? 0.5 : 0.35);
+      battle.props = generatePropPattern(hero.x, hero.y);
     }
     const wl = root.querySelector("#aa-weather-layer");
     const wl2 = root.querySelector("#aa-weather-layer-2");
-    const showWeather = Boolean(battle.weather?.img) && (Boolean(FORCE_WEATHER) || battle.bgIsOutdoor);
+    const showWeather = ENABLE_WEATHER && Boolean(battle.weather?.img) && (Boolean(FORCE_WEATHER) || battle.bgIsOutdoor);
     const wId = battle.weather?.id || "clear";
     for (const [el, op] of [[wl, "0.72"], [wl2, "0.42"]]) {
       if (!el) continue;
@@ -2340,6 +2462,17 @@ function startArena(mode) {
       }
       hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x));
       hero.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, hero.y));
+      // Soft collision push-out against school props (heavy always blocks, liftable can be jumped over!)
+      for (const pr of battle.props || []) {
+        if (!pr.isHeavy && hero.z > 28) continue;
+        const dx = hero.x - pr.x, dy = hero.y - pr.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const minDist = pr.r + 22;
+        if (dist < minDist) {
+          hero.x = pr.x + (dx / dist) * minDist;
+          hero.y = pr.y + (dy / dist) * minDist;
+        }
+      }
 
       // Jump physics
       if (hero.z > 0 || hero.vz !== 0) {
@@ -2700,6 +2833,23 @@ function startArena(mode) {
 
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
     const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 1.04) }];
+    for (const pr of battle.props || []) {
+      const pSet = pr.isHeavy ? battle.heavyProps : battle.liftProps;
+      const pImg = pSet?.list?.[pr.idx % (pSet.list.length || 1)];
+      if (!pImg) continue;
+      drawList.push({
+        y: pr.y,
+        draw: () => {
+          const pw = pSet.w * pr.scale;
+          const ph = pSet.h * pr.scale;
+          ctx.save();
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.beginPath(); ctx.ellipse(pr.x, pr.y + 4, pr.r * 0.95, 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.drawImage(pImg, pr.x - pw / 2, pr.y - ph + 14, pw, ph);
+          ctx.restore();
+        },
+      });
+    }
     if (battle.petUnit) {
       const pu = battle.petUnit;
       drawList.push({
