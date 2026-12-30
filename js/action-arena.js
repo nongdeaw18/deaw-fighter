@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v37";
+const GAME_VER = "Deaw Diablo · v38";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -2452,21 +2452,22 @@ function startArena(mode) {
       ctx.restore();
     }
 
-    // Charge Aura (8x1 black-bg strip): ramp frames 1->7 while holding, hold frame 7 & wobble until release!
-    if (u === hero && hero.isCharging && battle.fxChargeAura?.frames?.length >= 7) {
+    // Charge Aura (8x1 black-bg strip): play all 8 frames smoothly, then hold last frame & jitter continuously until release!
+    if (u === hero && hero.isCharging && battle.fxChargeAura?.frames?.length) {
       const ca = battle.fxChargeAura;
-      const ramp = Math.min(1, hero.chargeHold / 0.6);
-      const isMax = ramp >= 1;
-      const fIdx = isMax ? 6 : Math.min(6, Math.floor(ramp * 7));
-      const wobbleX = isMax ? Math.sin(ts * 0.045) * 4.5 : 0;
-      const wobbleY = isMax ? Math.cos(ts * 0.055) * 3.0 : 0;
-      const scalePulse = isMax ? (1 + Math.sin(ts * 0.032) * 0.07) : (0.9 + ramp * 0.12);
+      const total = ca.frames.length;
+      const ramp = Math.min(1, hero.chargeHold / 0.72);
+      const nowT = performance.now();
+      const fIdx = ramp >= 1 ? total - 1 : Math.min(total - 1, Math.floor(ramp * total));
+      const wobbleX = Math.sin(nowT * 0.048) * (ramp >= 1 ? 5.5 : 2.5);
+      const wobbleY = Math.cos(nowT * 0.058) * (ramp >= 1 ? 3.5 : 1.8);
+      const scalePulse = (ramp >= 1 ? 1.04 : 0.92 + ramp * 0.1) + Math.sin(nowT * 0.036) * 0.06;
       const pf = ca.frames[fIdx];
       const cw = 185 * sc * scalePulse;
       const ch = cw * (ca.h / Math.max(1, ca.w));
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = Math.min(1, 0.55 + ramp * 0.45);
+      ctx.globalAlpha = Math.min(1, 0.58 + ramp * 0.42);
       ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.72 + wobbleY, cw, ch);
       ctx.restore();
     } else if (u === hero && hero.isCharging && auraSheet) {
