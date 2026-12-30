@@ -77,13 +77,16 @@ const WEATHER_LIST = [
 ];
 
 const MODE_META = {
-  solo: { id: "solo", icon: "⚔️", name: "โซโล่เวฟ", desc: "ฮีโร่ 1 ตัววิ่งลุยเวฟต่อเนื่อง บอสทุก 3 เวฟ", badge: "Endless" },
-  coop: { id: "coop", icon: "🤝", name: "โคโปรเวฟ", desc: "มีเพื่อน AI ช่วยสู้! ศัตรูอึดขึ้น รางวัล ×1.4", badge: "เงิน ×1.4" },
+  solo: { id: "solo", icon: "⚔️", name: "Solo", desc: "ฮีโร่ 1 ตัววิ่งลุยศัตรูต่อเนื่อง", badge: "Endless" },
+  coop: { id: "coop", icon: "🤝", name: "Co-op", desc: "มีเพื่อน AI ช่วยสู้! รางวัล ×1.4", badge: "เงิน ×1.4" },
   boss: { id: "boss", icon: "👑", name: "ล่าบอส", desc: "ดวลบอสใหญ่โดยตรง การันตีของ Cyber/Magic สูง!", badge: "ดรอปโหด" },
-  pvp: { id: "pvp", icon: "🆚", name: "PVP 1v1", desc: "ดวลฮีโร่แต่งเต็ม 1 ต่อ 1 วัดธาตุ+สาย!", badge: "1 vs 1" },
+  pvp: { id: "pvp", icon: "🆚", name: "PvP", desc: "เลือกทีม 1v1 / 2v2 / 4v4 หรือไม่เท่ากันได้ (เช่น 2 รุม 1)", badge: "1v1 · 2v2 · 4v4" },
 };
 
+// Universal 8x10 Sprite Sheet Row Order:
+// 0=idle, 1=walk, 2=run, 3=attack, 4=skill, 5=hurt, 6=dead, 7=jump, 8=dash, 9=guard
 const ROW_MAP = { idle: 0, walk: 1, run: 2, attack: 3, skill: 4, hurt: 5, dead: 6, jump: 7, dash: 8, guard: 9 };
+const ROW_FPS = { idle: 6, walk: 8, run: 11.5, attack: 14, skill: 13, hurt: 10, dead: 8, jump: 10, dash: 15, guard: 7 };
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -463,6 +466,8 @@ function loadAura6x4(el) {
 let root = null;
 let profile = loadProfile();
 let selectedMode = "solo";
+let pvpAllyCount = 1;
+let pvpEnemyCount = 1;
 let prepTab = "hero"; // "hero" | "gear" | "shop"
 let shopSub = "gear"; // "gear" | "stones" | "items" | "pets"
 let gearSub = "all"; // "all" | "weapon" | "armor" | "boots" | "pet"
@@ -555,10 +560,10 @@ function renderLogin() {
                 <span style="font-size:10px;color:#4ade80;font-weight:800;">${store.getFirebaseUrl() ? "🔥 Firebase" : "💾 Local"}</span>
               </div>
               <div class="aa-lb-tabs">
-                <button type="button" class="aa-tab-pill active" data-lb="solo">โซโล่</button>
-                <button type="button" class="aa-tab-pill" data-lb="coop">โคโปร</button>
+                <button type="button" class="aa-tab-pill active" data-lb="solo">Solo</button>
+                <button type="button" class="aa-tab-pill" data-lb="coop">Co-op</button>
                 <button type="button" class="aa-tab-pill" data-lb="boss">ล่าบอส</button>
-                <button type="button" class="aa-tab-pill" data-lb="pvp">PVP</button>
+                <button type="button" class="aa-tab-pill" data-lb="pvp">PvP</button>
               </div>
               <div class="aa-lb-list" id="aa-lb-list"></div>
             </section>
@@ -635,9 +640,22 @@ function renderModeSelect() {
                   <div class="aa-mode-icon">${m.icon}</div>
                   <div class="aa-mode-name">${m.name}</div>
                   <div class="aa-mode-desc">${m.desc}</div>
-                  <div class="aa-mode-badge">${m.id === "boss" ? `บอส Lv.${profile.bossLevel}` : m.badge}</div>
+                  <div class="aa-mode-badge">${m.id === "boss" ? `บอส Lv.${profile.bossLevel}` : m.id === "pvp" ? `${pvpAllyCount} vs ${pvpEnemyCount}` : m.badge}</div>
                 </button>
               `).join("")}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;padding:6px 12px;border-radius:12px;background:rgba(2,6,23,0.72);border:1px solid rgba(250,204,21,0.35);">
+              <b style="font-size:11px;color:#fde68a;">🆚 ตั้งทีม PvP:</b>
+              <button type="button" class="aa-subtab ${pvpAllyCount === 1 && pvpEnemyCount === 1 ? "active" : ""}" data-pvp-preset="1,1">1 vs 1</button>
+              <button type="button" class="aa-subtab ${pvpAllyCount === 2 && pvpEnemyCount === 2 ? "active" : ""}" data-pvp-preset="2,2">2 vs 2</button>
+              <button type="button" class="aa-subtab ${pvpAllyCount === 4 && pvpEnemyCount === 4 ? "active" : ""}" data-pvp-preset="4,4">4 vs 4</button>
+              <span style="font-size:11px;color:#94a3b8;">|</span>
+              <span style="font-size:11px;color:#86efac;font-weight:800;">ฝั่งเรา:
+                <button type="button" class="aa-subtab" data-pvp-ally="-1">−</button> ${pvpAllyCount} <button type="button" class="aa-subtab" data-pvp-ally="1">+</button>
+              </span>
+              <span style="font-size:11px;color:#fca5a5;font-weight:800;">ฝั่งศัตรู:
+                <button type="button" class="aa-subtab" data-pvp-enemy="-1">−</button> ${pvpEnemyCount} <button type="button" class="aa-subtab" data-pvp-enemy="1">+</button>
+              </span>
             </div>
             <div style="display:flex;align-items:center;gap:12px;margin-top:4px;">
               <button type="button" id="aa-mode-back" class="aa-img-btn aa-btn-back" style="width:110px;height:40px;" title="กลับ">กลับ</button>
@@ -650,6 +668,25 @@ function renderModeSelect() {
     </div>
   `;
   root.querySelector("#aa-mode-back").onclick = renderLogin;
+  root.querySelectorAll("[data-pvp-preset]").forEach((b) => {
+    b.onclick = () => {
+      const [a, e] = b.dataset.pvpPreset.split(",").map(Number);
+      pvpAllyCount = a; pvpEnemyCount = e;
+      renderModeSelect();
+    };
+  });
+  root.querySelectorAll("[data-pvp-ally]").forEach((b) => {
+    b.onclick = () => {
+      pvpAllyCount = Math.max(1, Math.min(4, pvpAllyCount + Number(b.dataset.pvpAlly)));
+      renderModeSelect();
+    };
+  });
+  root.querySelectorAll("[data-pvp-enemy]").forEach((b) => {
+    b.onclick = () => {
+      pvpEnemyCount = Math.max(1, Math.min(4, pvpEnemyCount + Number(b.dataset.pvpEnemy)));
+      renderModeSelect();
+    };
+  });
   root.querySelectorAll("[data-pick-mode]").forEach((btn) => {
     btn.onclick = () => {
       selectedMode = btn.dataset.pickMode;
@@ -1197,6 +1234,7 @@ function startArena(mode) {
     guardian,
     guardianFx: null,
     ally: null,
+    allies: [],
     petFx: null,
     enemies: [],
     projectiles: [],
@@ -1238,16 +1276,30 @@ function startArena(mode) {
   loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, "white").then((s) => { battle.guardianSheet = s; });
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
-  // Spawn Co-op AI Ally if mode === "coop"
-  if (mode === "coop") {
-    const allyCls = HERO_CLASSES.find((c) => c.id !== hero.cls.id) || HERO_CLASSES[0];
-    battle.ally = {
-      x: hero.x - 90, y: hero.y + 40, facing: 1, hp: Math.round(hero.maxHp * 0.85), maxHp: Math.round(hero.maxHp * 0.85),
-      atk: Math.round(hero.atk * 0.68), def: Math.round(hero.def * 0.75 + 2), speed: 205,
-      atkRange: allyCls.atkRange, cls: allyCls, atkCd: 0.4, state: "idle", animT: 0, sheet: null,
+  // Spawn AI Allies: Co-op gets 1 AI ally; PvP gets (pvpAllyCount - 1) AI teammates (supports 1v1, 2v2, 4v4, 2v1, etc.!)
+  const allyTotal = mode === "coop" ? 1 : mode === "pvp" ? Math.max(0, pvpAllyCount - 1) : 0;
+  for (let i = 0; i < allyTotal; i++) {
+    const allyCls = HERO_CLASSES[(i + 1) % HERO_CLASSES.length];
+    const allyObj = {
+      x: hero.x - 85 - (i % 2) * 55,
+      y: hero.y + (i - (allyTotal - 1) / 2) * 78,
+      facing: 1,
+      hp: Math.round(hero.maxHp * 0.85),
+      maxHp: Math.round(hero.maxHp * 0.85),
+      atk: Math.round(hero.atk * 0.68),
+      def: Math.round(hero.def * 0.75 + 2),
+      speed: 205,
+      atkRange: allyCls.atkRange,
+      cls: allyCls,
+      atkCd: 0.35 + i * 0.1,
+      state: "idle",
+      animT: i * 0.4,
+      sheet: null,
     };
-    loadSheet8x10(allyCls.sheet, allyCls.bgType).then((s) => { if (battle?.ally) battle.ally.sheet = s; });
+    loadSheet8x10(allyCls.sheet, allyCls.bgType).then((s) => { allyObj.sheet = s; });
+    battle.allies.push(allyObj);
   }
+  battle.ally = battle.allies[0] || null;
 
   const showBanner = (txt, isBoss = false) => {
     const el = root?.querySelector("#aa-wave-banner");
@@ -1324,30 +1376,33 @@ function startArena(mode) {
     battle.wave = w;
     const wavePill = root.querySelector("#hud-wave-pill");
     if (mode === "pvp") {
-      // Spawn 1v1 Opponent Hero with random gear line + element!
-      const oppCls = HERO_CLASSES[Math.floor(Math.random() * HERO_CLASSES.length)];
-      const oppLine = ["normal", "cyber", "magic"][Math.floor(Math.random() * 3)];
-      const oppEl = ["", "fire", "water", "earth", "wind", "light", "dark"][Math.floor(Math.random() * 7)];
-      const oppScale = 0.92 + Math.random() * 0.22;
-      const opp = spawnEnemy({
-        id: "pvp_opp",
-        name: `คู่ต่อสู้ (${oppCls.name} · ${LINES[oppLine].name}${ELEMENTS[oppEl].icon})`,
-        sheet: oppCls.sheet,
-        bgType: oppCls.bgType,
-        line: oppLine,
-        element: oppEl,
-        archetype: oppCls.id === "archer" ? "ranged" : oppCls.id === "mage" ? "aoe" : oppCls.id === "tank" ? "charger" : "melee",
-        hp: Math.round(hero.maxHp * 1.15 * oppScale),
-        atk: Math.round(hero.atk * 0.72 * oppScale),
-        def: Math.round(oppCls.def + hero.def * 0.45),
-        speed: oppCls.speed * 0.74,
-        range: oppCls.atkRange * 0.85,
-        scale: 1.08,
-        role: "boss",
-      }, 1, 1, hero.x + 480, hero.y);
-      opp.isPvp = true;
-      showBanner(`🆚 PVP vs ${oppCls.name} (${LINES[oppLine].name})`, true);
-      if (wavePill) { wavePill.textContent = `🆚 PVP 1 vs 1`; wavePill.classList.add("boss"); }
+      // Spawn pvpEnemyCount Opponent Heroes (supports 1v1, 2v2, 4v4, and uneven teams like 2v1 or 1v3!)
+      for (let i = 0; i < pvpEnemyCount; i++) {
+        const oppCls = HERO_CLASSES[Math.floor(Math.random() * HERO_CLASSES.length)];
+        const oppLine = ["normal", "cyber", "magic"][Math.floor(Math.random() * 3)];
+        const oppEl = ["", "fire", "water", "earth", "wind", "light", "dark"][Math.floor(Math.random() * 7)];
+        const oppScale = 0.9 + Math.random() * 0.22;
+        const oy = hero.y + (i - (pvpEnemyCount - 1) / 2) * 86;
+        const opp = spawnEnemy({
+          id: "pvp_opp_" + i,
+          name: `คู่ต่อสู้ ${i + 1} (${oppCls.name} · ${LINES[oppLine].name}${ELEMENTS[oppEl].icon})`,
+          sheet: oppCls.sheet,
+          bgType: oppCls.bgType,
+          line: oppLine,
+          element: oppEl,
+          archetype: oppCls.id === "archer" ? "ranged" : oppCls.id === "mage" ? "aoe" : oppCls.id === "tank" ? "charger" : "melee",
+          hp: Math.round(hero.maxHp * 1.05 * oppScale),
+          atk: Math.round(hero.atk * 0.68 * oppScale),
+          def: Math.round(oppCls.def + hero.def * 0.42),
+          speed: oppCls.speed * 0.78,
+          range: oppCls.atkRange * 0.85,
+          scale: 1.06,
+          role: i === 0 ? "boss" : "miniboss",
+        }, 1, 1, hero.x + 420 + (i % 2) * 60, oy);
+        opp.isPvp = true;
+      }
+      showBanner(`🆚 PvP ${pvpAllyCount} vs ${pvpEnemyCount}!`, true);
+      if (wavePill) { wavePill.textContent = `🆚 PvP ${pvpAllyCount} vs ${pvpEnemyCount}`; wavePill.classList.add("boss"); }
       return;
     }
 
@@ -1848,9 +1903,19 @@ function startArena(mode) {
 
   const drawUnit = (u, scaleExtra = 1) => {
     const s = u.sheet;
+    if (u._lastState !== u.state) {
+      u._lastState = u.state;
+      // Start one-shot/action rows cleanly from frame 0 for natural motion!
+      if (u.state === "attack" || u.state === "skill" || u.state === "dash" || u.state === "jump" || u.state === "hurt" || u.state === "dead") {
+        u.animT = 0;
+      }
+    }
     const row = ROW_MAP[u.state] ?? 0;
     const frames = s?.framesByRow?.[row]?.length ? s.framesByRow[row] : s?.framesByRow?.[0];
-    const frame = frames?.length ? frames[Math.floor(u.animT * (u.state === "run" || u.state === "dash" ? 13 : 9)) % frames.length] : null;
+    const fps = ROW_FPS[u.state] ?? 9;
+    const rawIdx = Math.floor(u.animT * fps);
+    const frameIdx = (u.state === "dead" && frames?.length) ? Math.min(frames.length - 1, rawIdx) : (rawIdx % (frames?.length || 1));
+    const frame = frames?.length ? frames[frameIdx] : null;
     const sc = (u.scale || 1) * scaleExtra;
     const drawY = u.y - (u.z || 0);
 
@@ -1974,12 +2039,12 @@ function startArena(mode) {
       }
       hero.animT += dt;
 
-      // Co-op AI Ally (respects hero vision radius so it never leaks hidden enemies!)
-      if (battle.ally && battle.ally.hp > 0) {
-        const a = battle.ally;
+      // AI Allies (Co-op & PvP teammates)
+      for (const a of battle.allies || []) {
+        if (!a || a.hp <= 0) continue;
         a.animT += dt;
         a.atkCd = Math.max(0, a.atkCd - dt);
-        const t = findNearestEnemy(hero.x, hero.y, getHeroVision());
+        const t = findNearestEnemy(hero.x, hero.y, mode === "pvp" ? 999 : getHeroVision());
         if (t) {
           const dx = t.x - a.x, dy = t.y - a.y, d = Math.hypot(dx, dy) || 1;
           a.facing = dx >= 0 ? 1 : -1;
@@ -1992,6 +2057,8 @@ function startArena(mode) {
             a.state = "attack";
             hurtEnemy(t, a.atk, "", "normal", false, a.facing * 8, 0);
           }
+        } else {
+          a.state = "idle";
         }
       }
 
@@ -2271,7 +2338,9 @@ function startArena(mode) {
 
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
     const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 1.04) }];
-    if (battle.ally && battle.ally.hp > 0) drawList.push({ y: battle.ally.y, draw: () => drawUnit(battle.ally, 0.96) });
+    for (const a of battle.allies || []) {
+      if (a && a.hp > 0) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.96) });
+    }
     for (const e of battle.enemies) {
       drawList.push({
         y: e.y,
