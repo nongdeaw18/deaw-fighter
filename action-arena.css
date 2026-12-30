@@ -14,10 +14,9 @@ html, body {
 }
 .aa-stage {
   position: relative;
-  width: min(100vw, calc(100vh * 16 / 9));
-  width: min(100dvw, calc(100dvh * 16 / 9));
+  width: 100vw; width: 100dvw;
+  height: 100vh; height: 100dvh;
   max-height: 100dvh;
-  aspect-ratio: 16 / 9;
   overflow: hidden;
   background: #0f172a;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
@@ -541,10 +540,19 @@ html, body {
 }
 
 @media (max-height: 520px) {
-  .aa-login-logo { height: 74px; }
-  .aa-prep-wrap { padding: 6px; gap: 6px; }
-  .aa-prep-left, .aa-prep-right { padding: 8px; }
-  .aa-hero-stage { height: 76px; }
+  .aa-login-logo { height: 64px; }
+  .aa-login-split { width: min(96%, 820px); max-height: 78%; gap: 8px; }
+  .aa-login-card, .aa-lb-card { padding: 8px 12px; gap: 5px; }
+  .aa-tab-pill { padding: 4px 6px; font-size: 10px; white-space: nowrap; }
+  .aa-ver-badge { bottom: 2px; left: 6px; font-size: 9px; padding: 1px 6px; opacity: 0.78; }
+  .aa-prep-wrap { padding: 4px 6px; gap: 6px; grid-template-columns: minmax(190px, 28%) minmax(0, 1fr); }
+  .aa-prep-left, .aa-prep-right { padding: 8px 10px; }
+  .aa-prep-tab { padding: 6px 8px; font-size: 10.5px; white-space: nowrap; }
+  .aa-hero-stage { height: 68px; }
+  .aa-choice-card { padding: 5px 4px; }
+  .aa-choice-title { font-size: 10px; white-space: nowrap; }
+  .aa-choice-sub { font-size: 9px; }
+  .aa-radar-wrap { min-height: 82px; margin-top: 4px; }
 }
 
 /* Radar Chart (6-axis inline SVG under Prep Hub slots) */

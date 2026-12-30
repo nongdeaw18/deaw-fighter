@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v52";
+const GAME_VER = "Deaw Diablo · v53";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -446,8 +446,8 @@ function loadSimpleImg(url) {
 const powerStripCache = new Map();
 const powerStripPending = new Map();
 
-function loadPowerStrip4x1(url, cols = 4) {
-  const key = `${url}::${cols}`;
+function loadPowerStrip4x1(url, cols = 4, solidBlackKey = false) {
+  const key = `${url}::${cols}::${solidBlackKey ? "k" : "b"}`;
   if (!url) return Promise.resolve(null);
   if (powerStripCache.has(key)) return Promise.resolve(powerStripCache.get(key));
   if (powerStripPending.has(key)) return powerStripPending.get(key);
@@ -488,10 +488,37 @@ function loadPowerStrip4x1(url, cols = 4) {
               }
             }
             cctx.putImageData(id, 0, 0);
+          } else if (solidBlackKey && isBlackBg) {
+            const id = cctx.getImageData(0, 0, cw, ch);
+            const d = id.data;
+            const visited = new Uint8Array(cw * ch);
+            const qx = new Int16Array(cw * ch);
+            const qy = new Int16Array(cw * ch);
+            let head = 0, tail = 0;
+            const push = (x, y) => {
+              const i = y * cw + x;
+              if (visited[i]) return;
+              visited[i] = 1;
+              qx[tail] = x; qy[tail] = y; tail++;
+            };
+            for (let x = 0; x < cw; x++) { push(x, 0); push(x, ch - 1); }
+            for (let y = 0; y < ch; y++) { push(0, y); push(cw - 1, y); }
+            while (head < tail) {
+              const x = qx[head], y = qy[head]; head++;
+              const off = (y * cw + x) * 4;
+              if (d[off] < 32 && d[off + 1] < 32 && d[off + 2] < 36) {
+                d[off + 3] = 0;
+                if (x > 0) push(x - 1, y);
+                if (x < cw - 1) push(x + 1, y);
+                if (y > 0) push(x, y - 1);
+                if (y < ch - 1) push(x, y + 1);
+              }
+            }
+            cctx.putImageData(id, 0, 0);
           }
           frames.push(cv);
         }
-        const out = { frames, w: cw, h: ch, blend: isBlackBg ? "screen" : "source-over" };
+        const out = { frames, w: cw, h: ch, blend: (isBlackBg && !solidBlackKey) ? "screen" : "source-over" };
         powerStripCache.set(key, out);
         resolve(out);
       } catch {
@@ -1757,7 +1784,7 @@ function startArena(mode) {
   loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
   loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; });
   loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; });
-  loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4).then((s) => { if (battle) battle.fxPortal = s; });
+  loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true).then((s) => { if (battle) battle.fxPortal = s; });
   loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
   loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
   loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
@@ -3238,27 +3265,27 @@ function startArena(mode) {
     lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
     ctx.drawImage(lightCanvas, 0, 0);
 
-    // Render Glowing Thai Portal Gate when wave is cleared (and guide pointer above darkness if far!)
+    // Render Solid Prop-Sized Conqueror Flag when wave is cleared
     if (battle.portal) {
       const pt = battle.portal;
       const pfSet = battle.fxPortal;
       if (pfSet?.frames?.length) {
         const fIdx = Math.floor(pt.animT * 4.5) % pfSet.frames.length;
         const pf = pfSet.frames[fIdx];
-        const pw = 220;
+        const pw = 118;
         const ph = pw * (pfSet.h / Math.max(1, pfSet.w));
         ctx.save();
-        ctx.globalCompositeOperation = "screen";
-        ctx.drawImage(pf, pt.x - camX - pw / 2, pt.y - camY - ph * 0.82, pw, ph);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(pf, pt.x - camX - pw / 2, pt.y - camY - ph * 0.85, pw, ph);
         ctx.restore();
       }
       ctx.save();
-      ctx.font = "900 13px 'Segoe UI', Tahoma, sans-serif";
+      ctx.font = "900 12px 'Segoe UI', Tahoma, sans-serif";
       ctx.textAlign = "center";
-      ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.lineWidth = 4;
-      ctx.strokeText("🚩 ธงผู้พิชิต", pt.x - camX, pt.y - camY - 172);
+      ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.lineWidth = 3.5;
+      ctx.strokeText("🚩 ธงผู้พิชิต", pt.x - camX, pt.y - camY - 96);
       ctx.fillStyle = "#fde047";
-      ctx.fillText("🚩 ธงผู้พิชิต", pt.x - camX, pt.y - camY - 172);
+      ctx.fillText("🚩 ธงผู้พิชิต", pt.x - camX, pt.y - camY - 96);
       ctx.restore();
     }
 
