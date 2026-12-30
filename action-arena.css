@@ -377,10 +377,12 @@ html, body {
 .aa-wave-banner {
   position: absolute; top: 22%; left: 50%; transform: translate(-50%, -50%) scale(0.85);
   z-index: 50; pointer-events: none; opacity: 0;
-  padding: 14px 40px; border: none;
+  max-width: min(76%, 540px); min-width: 240px;
+  padding: 14px 44px; border: none;
+  display: flex; align-items: center; justify-content: center; text-align: center;
   background: url("./assets/ui/school-pack/bar-wood-crest.png") center / 100% 100% no-repeat;
-  color: #fde047; font-size: clamp(18px, 4.2vh, 30px); font-weight: 900;
-  text-shadow: 0 3px 8px #000;
+  color: #fde047; font-size: clamp(13px, 2.5vh, 19px); font-weight: 900; line-height: 1.25;
+  text-shadow: 0 2px 6px #000;
   filter: drop-shadow(0 10px 22px rgba(0,0,0,0.75));
   transition: opacity 0.25s ease, transform 0.25s ease;
 }

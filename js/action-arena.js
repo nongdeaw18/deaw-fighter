@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v45";
+const GAME_VER = "Deaw Diablo · v46";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -836,7 +836,7 @@ function renderLogin() {
           <a href="admin.html" class="aa-icon-chip" data-ui-btn="btnDashboard" title="Admin Studio">⚙</a>
         </div>
         <div class="aa-overlay">
-          <img class="aa-login-logo" src="./assets/branding/game-logo.png" alt="นักสู้โรงเรียนเดียว">
+          <img class="aa-login-logo" src="./assets/branding/game-logo-highschool.jpg" alt="นักสู้มัธยม — High School Fighter" style="border-radius:18px;mask-image:radial-gradient(ellipse 46% 48% at 50% 50%, #000 72%, transparent 100%);-webkit-mask-image:radial-gradient(ellipse 46% 48% at 50% 50%, #000 72%, transparent 100%);">
           <div class="aa-login-split">
             <form class="aa-wood-panel aa-login-card" id="aa-login-form" data-ui-win="login">
               <div class="aa-avatar-row">
@@ -3001,8 +3001,6 @@ function startArena(mode) {
           const pw = pSet.w * pr.scale;
           const ph = pSet.h * pr.scale;
           ctx.save();
-          ctx.fillStyle = "rgba(0,0,0,0.28)";
-          ctx.beginPath(); ctx.ellipse(pr.x, pr.y + 4, pr.r * 0.95, 11, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(pImg, pr.x - pw / 2, pr.y - ph + 14, pw, ph);
           ctx.restore();
         },
