@@ -47,6 +47,13 @@ const WALK_BOTTOM = 1520;
 const WALK_LEFT = 80;
 const WALK_RIGHT = 2720;
 
+// Smooth Radial Light Radius / Darkness Overlay Config (easy to tweak)
+const LIGHT_INNER_RADIUS = 105; // 100% clear area radius around player (px)
+const LIGHT_OUTER_RADIUS = 385; // full darkness radius around player (px)
+const LIGHT_FLICKER_AMP = 8;    // gentle subtle breathing amplitude (px)
+// Seamless repeating background tile (swap path anytime when adding new tile)
+const SEAMLESS_BG_TILE = "";    // empty = use current stage background image with normal repeat
+
 const STAGE_BGS = [
   "./assets/stages/001.jpeg",
   "./assets/stages/Gemini_Generated_Image%20(24).jpeg",
@@ -1126,6 +1133,13 @@ function startArena(mode) {
 
   const canvas = root.querySelector("#aa-canvas");
   const ctx = canvas.getContext("2d");
+  // Offscreen canvas for smooth radial light / darkness overlay
+  const lightCanvas = document.createElement("canvas");
+  lightCanvas.width = ARENA_W;
+  lightCanvas.height = ARENA_H;
+  const lightCtx = lightCanvas.getContext("2d");
+  let bgPattern = null;
+  let bgPatternSrc = "";
 
   const hero = {
     x: mode === "pvp" ? WORLD_W / 2 - 260 : WORLD_W / 2,
@@ -2174,23 +2188,17 @@ function startArena(mode) {
     }
     ctx.translate(-camX, -camY);
 
-    // Draw mirrored seamless scrolling stage background anchored to world space!
-    const bgSrc = root.querySelector("#aa-arena-bg")?.getAttribute("src") || STAGE_BGS[0];
+    // Seamless normal repeat background anchored to world coordinates (NO mirroring / NO stretching)
+    const bgSrc = SEAMLESS_BG_TILE || root.querySelector("#aa-arena-bg")?.getAttribute("src") || STAGE_BGS[0];
     const bgImg = loadSimpleImg(bgSrc);
     if (bgImg?.complete && bgImg.naturalWidth > 0) {
-      const tw = ARENA_W, th = ARENA_H;
-      const c0 = Math.floor(camX / tw);
-      const r0 = Math.floor(camY / th);
-      for (let rr = r0; rr <= r0 + 1; rr++) {
-        for (let cc = c0; cc <= c0 + 1; cc++) {
-          ctx.save();
-          const fx = Math.abs(cc) % 2 === 1;
-          const fy = Math.abs(rr) % 2 === 1;
-          ctx.translate(cc * tw + (fx ? tw : 0), rr * th + (fy ? th : 0));
-          ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
-          ctx.drawImage(bgImg, 0, 0, tw, th);
-          ctx.restore();
-        }
+      if (bgPatternSrc !== bgSrc || !bgPattern) {
+        bgPattern = ctx.createPattern(bgImg, "repeat");
+        bgPatternSrc = bgSrc;
+      }
+      if (bgPattern) {
+        ctx.fillStyle = bgPattern;
+        ctx.fillRect(camX, camY, ARENA_W, ARENA_H);
       }
     }
     // Soft glowing arena boundary line (instead of flat box)
@@ -2202,12 +2210,8 @@ function startArena(mode) {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Telegraphs — STRICT FOG: circle checks center dist, line checks owner dist!
+    // Telegraphs (drawn normally; smooth darkness overlay handles gradual reveal)
     for (const tg of battle.telegraphs) {
-      const checkDist = tg.type === "circle"
-        ? Math.hypot(tg.x - hero.x, tg.y - hero.y)
-        : (tg.owner ? Math.hypot(tg.owner.x - hero.x, tg.owner.y - hero.y) : Math.hypot(tg.x - hero.x, tg.y - hero.y));
-      if (checkDist > vis) continue;
       const prog = Math.min(1, 1 - tg.t / tg.maxT);
       if (tg.type === "circle") {
         ctx.save();
@@ -2241,10 +2245,9 @@ function startArena(mode) {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Loots on ground (STRICT FOG: hidden outside vision radius!) — bobbing + tier glow!
+    // Loots on ground — bobbing + tier glow (revealed naturally by light radius)
     const bob = Math.sin(ts * 0.006) * 4;
     for (const l of battle.loots) {
-      if (Math.hypot(l.x - hero.x, l.y - hero.y) > vis) continue;
       if (l.type === "gear" && l.gear) {
         const gi = loadSimpleImg(l.gear.img);
         const tc = TIER_COLORS[l.gear.tier] || TIER_COLORS[1];
@@ -2266,13 +2269,10 @@ function startArena(mode) {
       }
     }
 
-    // Depth-sorted actors (hero, ally, VISIBLE enemies ONLY — Strict Fog of War!)
+    // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
     const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 1.04) }];
     if (battle.ally && battle.ally.hp > 0) drawList.push({ y: battle.ally.y, draw: () => drawUnit(battle.ally, 0.96) });
     for (const e of battle.enemies) {
-      const dist = Math.hypot(e.x - hero.x, e.y - hero.y);
-      // STRICT FOG OF WAR: completely invisible (no sprite, shadow, HP bar, or effects!) outside visionRadius!
-      if (dist > vis) continue;
       drawList.push({
         y: e.y,
         draw: () => {
@@ -2339,9 +2339,8 @@ function startArena(mode) {
       ctx.restore();
     }
 
-    // Projectiles with glowing motion trails (enemy projectiles obey STRICT FOG OF WAR!)
+    // Projectiles with glowing motion trails (revealed naturally by light radius)
     for (const pr of battle.projectiles) {
-      if (pr.from === "enemy" && Math.hypot(pr.x - hero.x, pr.y - hero.y) > vis) continue;
       ctx.save();
       ctx.strokeStyle = pr.color;
       ctx.globalAlpha = 0.55;
@@ -2361,13 +2360,32 @@ function startArena(mode) {
       ctx.restore();
     }
 
-    // Damage popups with crisp pop-in bounce
+    ctx.restore();
+
+    // Smooth Radial Light Radius / Darkness Overlay (ABOVE background/player/enemies, BELOW damage popups & HUD)
+    const hx = hero.x - camX;
+    const hy = hero.y - camY - 24;
+    const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP + Math.sin(ts * 0.0071) * (LIGHT_FLICKER_AMP * 0.35);
+    const outerR = Math.max(LIGHT_INNER_RADIUS + 40, LIGHT_OUTER_RADIUS + flicker);
+    lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
+    const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
+    lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
+    lg.addColorStop(0.25, "rgba(5, 5, 10, 0)");
+    lg.addColorStop(0.45, "rgba(5, 5, 10, 0.25)");
+    lg.addColorStop(0.65, "rgba(5, 5, 10, 0.62)");
+    lg.addColorStop(0.85, "rgba(5, 5, 10, 0.88)");
+    lg.addColorStop(1.0, "rgba(5, 5, 10, 0.97)");
+    lightCtx.fillStyle = lg;
+    lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
+    ctx.drawImage(lightCanvas, 0, 0);
+
+    // Damage popups with crisp pop-in bounce (drawn ABOVE darkness overlay)
     for (const pp of battle.popups) {
       const age = 1 - Math.max(0, pp.life / 0.75);
       const popScale = age < 0.16 ? (0.75 + age * 2.8) : 1.0;
       ctx.save();
       ctx.globalAlpha = Math.max(0, pp.life / 0.75);
-      ctx.translate(pp.x, pp.y);
+      ctx.translate(pp.x - camX, pp.y - camY);
       ctx.scale(popScale, popScale);
       ctx.font = `900 ${pp.size}px "Segoe UI", Tahoma, sans-serif`;
       ctx.textAlign = "center";
@@ -2375,7 +2393,6 @@ function startArena(mode) {
       ctx.fillStyle = pp.color; ctx.fillText(pp.text, 0, 0);
       ctx.restore();
     }
-    ctx.restore();
 
     // Screen-space atmospheric motes (soft sunlit dust / petals / frost)
     ctx.save();
@@ -2386,24 +2403,6 @@ function startArena(mode) {
       ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
-
-    // Dynamic spotlight veil at night & soft atmospheric vignette around screen edges
-    const hx = hero.x - camX;
-    const hy = hero.y - camY - 24;
-    if (battle.isNight) {
-      const ng = ctx.createRadialGradient(hx, hy, vis * 0.25, hx, hy, vis * 1.15);
-      ng.addColorStop(0, "rgba(4,8,22,0)");
-      ng.addColorStop(0.68, "rgba(4,8,22,0.34)");
-      ng.addColorStop(1, "rgba(2,5,16,0.72)");
-      ctx.fillStyle = ng;
-      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-    } else {
-      const vg = ctx.createRadialGradient(ARENA_W / 2, ARENA_H / 2, ARENA_W * 0.32, ARENA_W / 2, ARENA_H / 2, ARENA_W * 0.72);
-      vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, "rgba(0,0,0,0.28)");
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-    }
 
     // Update HTML/DOM HUD bars & cooldown masks
     root.querySelector("#hud-hp-fill").style.width = `${Math.round((hero.hp / Math.max(1, hero.maxHp)) * 100)}%`;
