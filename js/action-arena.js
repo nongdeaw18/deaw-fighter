@@ -36,7 +36,7 @@ import * as store from "./store.js?v=20261229c";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "Deaw Diablo · v21";
+const GAME_VER = "Deaw Diablo · v22";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -438,6 +438,69 @@ function loadSimpleImg(url) {
   img.src = url;
   imgCache.set(url, img);
   return img;
+}
+
+/* ==================== AUTO-KEY 4x1 STAND-POWER STRIP LOADER (WHITE OR BLACK BG) ==================== */
+const powerStripCache = new Map();
+const powerStripPending = new Map();
+
+function loadPowerStrip4x1(url) {
+  if (!url) return Promise.resolve(null);
+  if (powerStripCache.has(url)) return Promise.resolve(powerStripCache.get(url));
+  if (powerStripPending.has(url)) return powerStripPending.get(url);
+  const prom = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const cols = 4;
+        const cw = Math.floor(img.naturalWidth / cols);
+        const ch = img.naturalHeight;
+        // Sample corner to detect white vs black vs already-transparent background
+        const probe = document.createElement("canvas");
+        probe.width = 4; probe.height = 4;
+        const pctx = probe.getContext("2d", { willReadFrequently: true });
+        pctx.drawImage(img, 0, 0, 4, 4, 0, 0, 4, 4);
+        const pd = pctx.getImageData(0, 0, 1, 1).data;
+        const isTransparent = pd[3] < 30;
+        const isWhiteBg = !isTransparent && pd[0] > 205 && pd[1] > 205 && pd[2] > 205;
+        const isBlackBg = !isTransparent && pd[0] + pd[1] + pd[2] < 95;
+
+        const frames = [];
+        for (let c = 0; c < cols; c++) {
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const cctx = cv.getContext("2d", { willReadFrequently: true });
+          cctx.drawImage(img, c * cw, 0, cw, ch, 0, 0, cw, ch);
+          if (isWhiteBg) {
+            const id = cctx.getImageData(0, 0, cw, ch);
+            const d = id.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const r = d[i], g = d[i + 1], b = d[i + 2];
+              const minC = Math.min(r, g, b);
+              const maxC = Math.max(r, g, b);
+              if (minC > 224 && maxC - minC < 28) {
+                d[i + 3] = 0;
+              } else if (minC > 195 && maxC - minC < 32) {
+                d[i + 3] = Math.round(d[i + 3] * Math.max(0, (228 - minC) / 33));
+              }
+            }
+            cctx.putImageData(id, 0, 0);
+          }
+          frames.push(cv);
+        }
+        const out = { frames, w: cw, h: ch, blend: isBlackBg ? "screen" : "source-over" };
+        powerStripCache.set(url, out);
+        resolve(out);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  powerStripPending.set(url, prom);
+  return prom;
 }
 
 /* ==================== 4x2 ELEMENTAL FOOT AURA LOADER (assets/effects/auras/*.jpg) ==================== */
@@ -1384,6 +1447,8 @@ function startArena(mode) {
       name: hStats.pet.name,
       lv: getEquippedInst("pet")?.lv || 0,
       atkCd: 0.9,
+      atkAnim: 0,
+      moving: false,
       hurtTimer: 0,
       animT: 0,
       vx: 0,
@@ -1425,9 +1490,10 @@ function startArena(mode) {
     shake: 0,
   };
 
-  // Load Hero & Guardian sprite sheets + preload 6x4 foot aura sheets
+  // Load Hero & Guardian sprite sheets + stand-power 4x1 FX strip + preload 4x2 foot aura sheets
   loadSheet8x10(hero.cls.sheet, hero.cls.bgType).then((s) => { hero.sheet = s; });
   loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, "white").then((s) => { battle.guardianSheet = s; });
+  if (guardian.powerFx) loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; });
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
   // Spawn AI Allies based on Team Setup Sub-screen!
@@ -1860,7 +1926,7 @@ function startArena(mode) {
     hero.standCd = 8.0;
     hero.state = "skill";
     hero.stateTimer = 0.45;
-    battle.guardianFx = { x: hero.x - hero.facing * 52, y: hero.y, life: 1.15, maxLife: 1.15, r: guardian.radius, color: guardian.color, powerImg: guardian.powerFx ? loadSimpleImg(guardian.powerFx) : null };
+    battle.guardianFx = { x: hero.x - hero.facing * 52, y: hero.y, life: 1.15, maxLife: 1.15, r: guardian.radius, color: guardian.color, powerStrip: battle.guardianPowerStrip || null };
     battle.shake = 10;
     if (guardian.healPct) {
       const h = Math.round(hero.maxHp * guardian.healPct);
@@ -2216,7 +2282,7 @@ function startArena(mode) {
           root.querySelector("#btn-act-rally")?.classList.remove("counting");
           showBanner("⚡ รวมพลปลดปล่อยสกิลทั้งทีม!!", true);
           battle.shake = 18;
-          battle.guardianFx = { x: hero.x - hero.facing * 48, y: hero.y, life: 1.3, maxLife: 1.3, r: 420, color: "#fde047", powerImg: guardian.powerFx ? loadSimpleImg(guardian.powerFx) : null };
+          battle.guardianFx = { x: hero.x - hero.facing * 48, y: hero.y, life: 1.3, maxLife: 1.3, r: 420, color: "#fde047", powerStrip: battle.guardianPowerStrip || null };
           const totalTeamDmg = (guardian.power + hero.atk * 2.1) * (1 + (battle.allies?.length || 0) * 0.45);
           for (const e of battle.enemies) {
             if (e.hp > 0) hurtEnemy(e, totalTeamDmg, hero.atkElement, hero.atkLine, true, (e.x >= hero.x ? 1 : -1) * 44, 0);
@@ -2285,13 +2351,14 @@ function startArena(mode) {
       if (pu) {
         pu.animT += dt;
         pu.atkCd = Math.max(0, pu.atkCd - dt);
+        pu.atkAnim = Math.max(0, pu.atkAnim - dt);
         pu.hurtTimer = Math.max(0, pu.hurtTimer - dt);
+        pu.moving = false;
         if (pu.hurtTimer > 0) {
           pu.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, pu.x + pu.vx * dt));
           pu.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, pu.y + pu.vy * dt));
           pu.vx *= 0.88; pu.vy *= 0.88;
         } else {
-          // Check enemy proximity for playful hurt/flinch feedback (no HP loss)
           const threat = battle.enemies.find((e) => e.hp > 0 && Math.hypot(e.x - pu.x, e.y - pu.y) < 36 * e.scale);
           if (threat && threat.atkCd > 0.95) {
             pu.hurtTimer = 0.6;
@@ -2304,16 +2371,20 @@ function startArena(mode) {
             const destY = pTarget ? pTarget.y + 8 : hero.y + 18;
             const pdx = destX - pu.x, pdy = destY - pu.y, pd = Math.hypot(pdx, pdy) || 1;
             if (pd > 12) {
-              const pSpd = pd > 160 ? 270 : 190;
+              const pSpd = pd > 160 ? 270 : 195;
               pu.x += (pdx / pd) * pSpd * dt;
               pu.y += (pdy / pd) * pSpd * 0.82 * dt;
               pu.facing = pdx >= 0 ? 1 : -1;
+              pu.moving = true;
             }
             if (pTarget && Math.hypot(pTarget.x - pu.x, pTarget.y - pu.y) < 58 && pu.atkCd <= 0) {
               pu.atkCd = 1.2;
+              pu.atkAnim = 0.28;
+              pu.facing = pTarget.x >= pu.x ? 1 : -1;
               const petMult = 0.25 * getUpgradeMult(pu.lv); // 25% at +0, 50% at +10!
               const petDmg = Math.max(4, Math.round(hero.atk * petMult));
-              hurtEnemy(pTarget, petDmg, hero.atkElement, hero.atkLine, false, pu.facing * 8, 0);
+              battle.slashFx.push({ x: pTarget.x, y: pTarget.y - 26, r: 24, color: "#fde047", life: 0.16, maxLife: 0.16 });
+              hurtEnemy(pTarget, petDmg, hero.atkElement, hero.atkLine, false, pu.facing * 10, 0);
             }
           }
         }
@@ -2624,13 +2695,19 @@ function startArena(mode) {
       drawList.push({
         y: pu.y,
         draw: () => {
-          const pBob = pu.hurtTimer > 0 ? -4 : -Math.abs(Math.sin(pu.animT * 9)) * 5;
+          const isAtk = pu.atkAnim > 0;
+          const lungeX = isAtk ? pu.facing * Math.sin((pu.atkAnim / 0.28) * Math.PI) * 14 : 0;
+          const waddle = pu.moving ? Math.sin(pu.animT * 15) * 0.11 : 0;
+          const strideY = pu.moving ? -Math.abs(Math.sin(pu.animT * 15)) * 1.8 : 0;
+          const tilt = isAtk ? pu.facing * 0.24 : waddle;
+          const breathY = (!pu.moving && !isAtk) ? 1 + Math.sin(pu.animT * 3.5) * 0.025 : 1;
           ctx.save();
           ctx.fillStyle = "rgba(0,0,0,0.28)";
-          ctx.beginPath(); ctx.ellipse(pu.x, pu.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(pu.x + lungeX * 0.5, pu.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
           if (pu.hurtTimer > 0 && Math.floor(pu.hurtTimer * 18) % 2 === 0) ctx.filter = "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(4)";
-          ctx.translate(pu.x, pu.y + pBob);
-          ctx.scale(pu.facing >= 0 ? 1 : -1, 1);
+          ctx.translate(pu.x + lungeX, pu.y + strideY);
+          if (tilt) ctx.rotate(tilt);
+          ctx.scale(pu.facing >= 0 ? 1 : -1, breathY);
           ctx.drawImage(pu.img, -24, -44, 48, 48);
           ctx.restore();
         },
@@ -2671,19 +2748,18 @@ function startArena(mode) {
         ctx.drawImage(gs, -gs.width / 2, -gs.height);
         ctx.restore();
       }
-      if (gf.powerImg?.complete && gf.powerImg.naturalWidth > 0) {
-        const frames = 4;
-        const fw = Math.floor(gf.powerImg.naturalWidth / frames);
-        const fh = gf.powerImg.naturalHeight;
+      const ps = gf.powerStrip;
+      if (ps?.frames?.length) {
         const prog = Math.min(0.999, Math.max(0, 1 - gf.life / gf.maxLife));
-        const fIdx = Math.floor(prog * frames);
+        const fIdx = Math.floor(prog * ps.frames.length);
+        const pf = ps.frames[fIdx];
         ctx.save();
-        ctx.globalCompositeOperation = "screen";
+        ctx.globalCompositeOperation = ps.blend || "source-over";
         const pScale = 1.05 + prog * 0.35;
         ctx.globalAlpha = Math.min(1, gf.life / 0.35);
         ctx.translate(hero.x + hero.facing * 95, hero.y - 46);
         ctx.scale(hero.facing >= 0 ? pScale : -pScale, pScale);
-        ctx.drawImage(gf.powerImg, fIdx * fw, 0, fw, fh, -96, -96, 192, 192);
+        ctx.drawImage(pf, -96, -96, 192, 192);
         ctx.restore();
       }
       ctx.restore();
