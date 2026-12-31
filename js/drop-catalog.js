@@ -418,7 +418,7 @@ export const ENEMY_ROSTER = [
     bgType: "black",
     cols: 6,
     rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic",
     element: "light",
     archetype: "aoe",
@@ -437,7 +437,7 @@ export const ENEMY_ROSTER = [
     bgType: "black",
     cols: 6,
     rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "normal",
     element: "fire",
     archetype: "charger",
@@ -455,7 +455,7 @@ export const ENEMY_ROSTER = [
     name: "มินิบอสแพนด้าเกราะ",
     sheet: "./assets/bosses/sheets-8x8/panda-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "normal", element: "earth", archetype: "aoe", hp: 360, atk: 24, def: 5, speed: 126, range: 210, scale: 1.32, role: "miniboss",
   },
   {
@@ -463,7 +463,7 @@ export const ENEMY_ROSTER = [
     name: "มินิบอสคาปิบาร่า",
     sheet: "./assets/bosses/sheets-8x8/capybara-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "normal", element: "light", archetype: "charger", hp: 340, atk: 23, def: 5, speed: 132, range: 220, scale: 1.30, role: "miniboss",
   },
   {
@@ -471,7 +471,7 @@ export const ENEMY_ROSTER = [
     name: "มินิบอสจระเข้พิษ",
     sheet: "./assets/bosses/sheets-8x8/croc-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "water", archetype: "aoe", hp: 380, atk: 25, def: 5, speed: 124, range: 220, scale: 1.34, role: "miniboss",
   },
   {
@@ -479,7 +479,7 @@ export const ENEMY_ROSTER = [
     name: "มินิบอสเต่าศิลา",
     sheet: "./assets/bosses/sheets-8x8/stone-turtle-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "normal", element: "earth", archetype: "aoe", hp: 420, atk: 22, def: 9, speed: 112, range: 205, scale: 1.34, role: "miniboss",
   },
   {
@@ -487,7 +487,7 @@ export const ENEMY_ROSTER = [
     name: "บอสหมาป่าหิมะ",
     sheet: "./assets/bosses/sheets-8x8/snow-wolf-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "water", archetype: "aoe", hp: 720, atk: 29, def: 6, speed: 142, range: 245, scale: 1.52, role: "boss",
   },
   {
@@ -495,7 +495,7 @@ export const ENEMY_ROSTER = [
     name: "บอสแรดเกราะเหล็ก",
     sheet: "./assets/bosses/sheets-8x8/iron-rhino-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "cyber", element: "earth", archetype: "charger", hp: 780, atk: 30, def: 9, speed: 130, range: 250, scale: 1.56, role: "boss",
   },
   {
@@ -503,7 +503,7 @@ export const ENEMY_ROSTER = [
     name: "บอสจิงโจ้นักมวย",
     sheet: "./assets/bosses/sheets-8x8/kangaroo-boss.jpg",
     bgType: "black", cols: 8, rows: 8,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "cyber", element: "wind", archetype: "charger", hp: 740, atk: 31, def: 6, speed: 148, range: 240, scale: 1.54, role: "boss",
   },
 
@@ -513,7 +513,7 @@ export const ENEMY_ROSTER = [
     name: "บอสครูเดียว คริสตัล",
     sheet: "./assets/bosses/sheets-8x8/deaw-boss-10-crystal.jpg",
     bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 10,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "water", archetype: "aoe", hp: 1150, atk: 33, def: 8, speed: 142, range: 245, scale: 1.66, role: "boss",
   },
   {
@@ -521,7 +521,7 @@ export const ENEMY_ROSTER = [
     name: "บอสครูเดียว มังกรหยก",
     sheet: "./assets/bosses/sheets-8x8/deaw-boss-20-dragon.jpg",
     bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 20,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "wind", archetype: "aoe", hp: 1220, atk: 34, def: 9, speed: 144, range: 250, scale: 1.66, role: "boss",
   },
   {
@@ -529,7 +529,7 @@ export const ENEMY_ROSTER = [
     name: "บอสครูเดียว สายฟ้า",
     sheet: "./assets/bosses/sheets-8x8/deaw-boss-30-thunder.jpg",
     bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 30,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "cyber", element: "wind", archetype: "charger", hp: 1280, atk: 36, def: 8, speed: 154, range: 255, scale: 1.66, role: "boss",
   },
   {
@@ -537,7 +537,7 @@ export const ENEMY_ROSTER = [
     name: "บอสครูเดียว เพลิงพิโรธ",
     sheet: "./assets/bosses/sheets-8x8/deaw-boss-40-fire.jpg",
     bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 40,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "fire", archetype: "aoe", hp: 1350, atk: 38, def: 9, speed: 148, range: 255, scale: 1.68, role: "boss",
   },
   {
@@ -545,7 +545,7 @@ export const ENEMY_ROSTER = [
     name: "บอสครูเดียว จักรพรรดิแสงมืด",
     sheet: "./assets/bosses/sheets-8x8/deaw-boss-void.jpg",
     bgType: "black", cols: 8, rows: 8, milestoneBoss: true,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "dark", archetype: "aoe", hp: 1320, atk: 37, def: 9, speed: 148, range: 255, scale: 1.68, role: "boss",
   },
   {
@@ -553,7 +553,7 @@ export const ENEMY_ROSTER = [
     name: "เดียวเดอะลาสบอส",
     sheet: "./assets/bosses/sheets-8x8/deaw-last-boss.jpg",
     bgType: "black", cols: 8, rows: 8, isLastBoss: true,
-    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "dark", archetype: "aoe", hp: 3600, atk: 44, def: 13, speed: 150, range: 265, scale: 1.92, role: "boss",
   },
 

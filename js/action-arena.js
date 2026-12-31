@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.16 Beta";
+const GAME_VER = "High School Fighter V.1.17 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -570,6 +570,36 @@ function loadCombatFxGrid(url, cols = 4, rows = 1) {
           rowsOut.push(rowFrames);
         }
         const out = { rowsOut, w: cw, h: ch };
+        fxGridCache.set(key, out);
+        resolve(out);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function loadBeamStrip1xN(url, rows = 6) {
+  const key = `beam::${url}::1x${rows}`;
+  if (fxGridCache.has(key)) return Promise.resolve(fxGridCache.get(key));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const cw = img.naturalWidth;
+        const ch = Math.floor(img.naturalHeight / rows);
+        const frames = [];
+        for (let r = 0; r < rows; r++) {
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const cctx = cv.getContext("2d");
+          cctx.drawImage(img, 0, r * ch, cw, ch, 0, 0, cw, ch);
+          frames.push(cv);
+        }
+        const out = { frames, w: cw, h: ch, blend: "screen" };
         fxGridCache.set(key, out);
         resolve(out);
       } catch {
@@ -1157,6 +1187,7 @@ function startBackgroundPreload() {
   queue.push(() => loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1));
   queue.push(() => loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true));
   queue.push(() => loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4));
+  queue.push(() => loadBeamStrip1xN("./assets/effects/combat/charge-beam-1x6.jpg", 6));
   // Stagger subtly so UI stays silky smooth on mobile
   queue.forEach((fn, i) => setTimeout(fn, 180 + i * 90));
 }
@@ -1829,6 +1860,7 @@ function startArena(mode) {
     petFx: null,
     enemies: [],
     projectiles: [],
+    chargeBeams: [],
     telegraphs: [],
     loots: [],
     props: [],
@@ -1880,6 +1912,7 @@ function startArena(mode) {
     loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; }),
     loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; }),
     loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; }),
+    loadBeamStrip1xN("./assets/effects/combat/charge-beam-1x6.jpg", 6).then((s) => { if (battle) battle.fxChargeBeam = s; }),
     loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; }),
     loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true).then((s) => { if (battle) battle.fxPortal = s; }),
     loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; }),
@@ -2224,8 +2257,10 @@ function startArena(mode) {
     }
     e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + knockX));
     e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + knockY));
-    e.state = "hurt";
-    e.stateTimer = 0.22;
+    if (!(e.guardTimer > 0)) {
+      e.state = "hurt";
+      e.stateTimer = 0.22;
+    }
     if (Math.hypot(e.x - hero.x, e.y - hero.y) <= getHeroVision()) {
       const color = isCrit ? "#fde047" : mu.label === "win" ? "#f87171" : mu.label === "lose" ? "#cbd5e1" : "#ffffff";
       spawnSparks(e.x, e.y - 36 * e.scale, color, isCrit ? 12 : 6, isCrit ? 240 : 155);
@@ -2369,10 +2404,34 @@ function startArena(mode) {
       hero.facing = dx >= 0 ? 1 : -1;
     }
 
-    hero.atkCd = charged ? hero.cls.atkCooldown * 1.2 : hero.cls.atkCooldown;
+    hero.atkCd = charged ? Math.max(0.85, hero.cls.atkCooldown * 1.4) : hero.cls.atkCooldown;
     hero.state = charged ? "skill" : "attack";
-    hero.stateTimer = charged ? 0.32 : 0.22;
-    hero.sp = Math.min(hero.maxSp, hero.sp + (charged ? 8 : 5));
+    hero.stateTimer = charged ? 0.55 : 0.22;
+    hero.sp = Math.min(hero.maxSp, hero.sp + (charged ? 10 : 5));
+
+    if (charged) {
+      // Straight continuous rainbow charge beam — forces all hit enemies/minibosses/bosses into guard pose & deals sustained damage!
+      const beamDir = hero.facing >= 0 ? 1 : -1;
+      const beamDur = 0.95 + chargeRatio * 0.55;
+      const beamLen = 580 + chargeRatio * 240;
+      battle.chargeBeams.push({
+        x: hero.x + beamDir * 24,
+        y: hero.y - 40,
+        dir: beamDir,
+        len: beamLen,
+        halfH: 74,
+        life: beamDur,
+        maxLife: beamDur,
+        tickTimer: 0,
+        tickInterval: 0.15,
+        tickDmg: dmg * 0.34,
+        isCrit,
+        el: hero.atkElement,
+        line: hero.atkLine,
+      });
+      battle.shake = Math.max(battle.shake || 0, 8);
+      return;
+    }
 
     if (hero.cls.projectileSpeed > 0) {
       const sp = hero.cls.projectileSpeed * (charged ? 1.2 : 1);
@@ -3063,6 +3122,11 @@ function startArena(mode) {
           }
         }
         if (e.chillTimer > 0) e.chillTimer -= dt;
+        if (e.guardTimer > 0) {
+          e.guardTimer -= dt;
+          e.state = "guard";
+          continue;
+        }
         if (e.stunTimer > 0) {
           e.stunTimer -= dt;
           e.state = "hurt";
@@ -3201,6 +3265,35 @@ function startArena(mode) {
             tg.owner.chargeTime = 0.46;
           }
           battle.telegraphs.splice(i, 1);
+        }
+      }
+
+      // Update active hero straight charge beams (sustained multi-hit damage + forced guard pose!)
+      for (let i = battle.chargeBeams.length - 1; i >= 0; i--) {
+        const bm = battle.chargeBeams[i];
+        bm.life -= dt;
+        bm.x = hero.x + bm.dir * 24;
+        bm.y = hero.y - 40;
+        if (bm.life <= 0) {
+          battle.chargeBeams.splice(i, 1);
+          continue;
+        }
+        bm.tickTimer -= dt;
+        if (bm.tickTimer <= 0) {
+          bm.tickTimer = bm.tickInterval;
+          battle.shake = Math.max(battle.shake || 0, 4.5);
+          for (const e of battle.enemies) {
+            if (e.hp <= 0) continue;
+            const relX = (e.x - bm.x) * bm.dir;
+            const relY = Math.abs((e.y - 34 * e.scale) - bm.y);
+            if (relX >= -24 && relX <= bm.len && relY <= bm.halfH + 26 * e.scale) {
+              e.guardTimer = 0.28;
+              e.state = "guard";
+              e.stateTimer = 0.28;
+              e.facing = -bm.dir;
+              hurtEnemy(e, bm.tickDmg, bm.el, bm.line, bm.isCrit && Math.random() < 0.45, bm.dir * 8, 0);
+            }
+          }
         }
       }
 
@@ -3572,6 +3665,29 @@ function startArena(mode) {
 
     // Canvas-drawn spark particles disabled (prevents GPU shadowBlur/flicker on mobile!)
     if (battle.particles.length) battle.particles.length = 0;
+
+    // Real-image Hero Straight Charge Beams (1x6 black-bg prismatic laser strip!)
+    if (battle.chargeBeams?.length && battle.fxChargeBeam?.frames?.length) {
+      const cb = battle.fxChargeBeam;
+      for (const bm of battle.chargeBeams) {
+        const prog = Math.min(0.999, Math.max(0, 1 - bm.life / bm.maxLife));
+        let fIdx = 0;
+        if (prog < 0.16) fIdx = Math.min(2, Math.floor((prog / 0.16) * 3));
+        else if (prog < 0.84) fIdx = 2 + (Math.floor((ts * 0.018)) % 4);
+        else fIdx = 5;
+        const pf = cb.frames[fIdx] || cb.frames[cb.frames.length - 1];
+        const drawW = bm.len;
+        const drawH = Math.max(132, bm.halfH * 2.15);
+        const fade = bm.life < 0.2 ? Math.max(0, bm.life / 0.2) : 1;
+        ctx.save();
+        ctx.globalCompositeOperation = cb.blend || "screen";
+        ctx.globalAlpha = 0.96 * fade;
+        ctx.translate(bm.x, bm.y);
+        ctx.scale(bm.dir, 1);
+        ctx.drawImage(pf, -18, -drawH / 2, drawW + 18, drawH);
+        ctx.restore();
+      }
+    }
 
     // Real-image Projectiles (capped & viewport-culled!)
     if (battle.projectiles.length > 40) battle.projectiles.splice(0, battle.projectiles.length - 40);
