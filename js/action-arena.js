@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.06 Beta";
+const GAME_VER = "High School Fighter V.1.07 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1666,6 +1666,7 @@ function startArena(mode) {
           <span class="aa-pill-money aa-pill-ticket" style="color:#e0f2fe;" id="hud-time-badge">☀️</span>
           <button type="button" id="aa-btn-exit" class="aa-img-btn aa-btn-exit" style="width:76px;height:30px;" title="ออกกลับสหกรณ์">ออก</button>
         </div>
+        <div class="aa-status-bar" id="aa-status-bar"></div>
 
         <!-- Non-blocking Wave Banner -->
         <div class="aa-boss-flash" id="aa-boss-flash"></div>
@@ -1850,6 +1851,8 @@ function startArena(mode) {
       a: 0.25 + Math.random() * 0.45,
     })),
     bannerTimer: 0,
+    statusTimers: {},
+    lastStatusKey: "",
     keys: {},
     joyX: 0,
     joyY: 0,
@@ -1930,6 +1933,10 @@ function startArena(mode) {
     fl.classList.remove("active");
     void fl.offsetWidth;
     fl.classList.add("active");
+  };
+  const markStatus = (id, sec = 2.0) => {
+    if (!battle?.statusTimers) return;
+    battle.statusTimers[id] = Math.max(battle.statusTimers[id] || 0, sec);
   };
 
   const applyEnv = (changeStage = false) => {
@@ -2139,23 +2146,30 @@ function startArena(mode) {
     e.hp -= dmg;
     if (hero.lifesteal > 0 && hero.hp > 0) {
       hero.hp = Math.min(hero.maxHp, hero.hp + Math.max(1, Math.round(dmg * hero.lifesteal)));
+      markStatus("lifesteal", 1.8);
     }
+    if (isCrit) markStatus("critBurst", 1.6);
+    if (af.pierce > 0) markStatus("pierce", 1.8);
     // Apply real weapon/gear special affixes!
     if (af.stun > 0 && e.role !== "boss" && Math.random() * 100 < af.stun) {
       e.stunTimer = Math.max(e.stunTimer || 0, 1.1);
+      markStatus("stun", 1.6);
       addPopup(e.x, e.y - 98 * e.scale, "💫 STUN", "#fde047", 13);
     }
     if (af.chill > 0) {
       e.chillTimer = 2.5;
       e.chillMult = Math.max(0.45, 1 - af.chill / 100);
+      markStatus("chill", 2.5);
     }
     if (af.poison > 0) {
       e.poisonTimer = 3.0;
       e.poisonDps = Math.max(e.poisonDps || 0, af.poison);
+      markStatus("poison", 3.0);
     }
     if (af.burn > 0) {
       e.burnTimer = 3.0;
       e.burnDps = Math.max(e.burnDps || 0, af.burn);
+      markStatus("burn", 3.0);
     }
     e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + knockX));
     e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + knockY));
@@ -2188,6 +2202,7 @@ function startArena(mode) {
     const refPct = hStats.affixes?.reflect || 0;
     if (refPct > 0 && attacker && attacker.hp > 0) {
       const rDmg = Math.max(2, Math.round(dmg * (refPct / 100)));
+      markStatus("reflect", 1.8);
       hurtEnemy(attacker, rDmg, hero.defElement, hero.defLine, false, 0, 0);
     }
     addPopup(hero.x, hero.y - 84, `-${dmg}`, "#fca5a5", 20);
@@ -2320,6 +2335,7 @@ function startArena(mode) {
 
   const triggerDash = () => {
     if (!battle?.running || hero.dashCd > 0 || hero.hp <= 0) return;
+    if (hStats.affixes?.stealth > 0) markStatus("stealth", Math.max(1.2, hStats.affixes.stealth));
     let dx = battle.joyX, dy = battle.joyY;
     if (battle.keys.w || battle.keys.arrowup) dy -= 1;
     if (battle.keys.s || battle.keys.arrowdown) dy += 1;
@@ -2701,6 +2717,25 @@ function startArena(mode) {
       if (battle.bannerTimer > 0) {
         battle.bannerTimer -= dt;
         if (battle.bannerTimer <= 0) root.querySelector("#aa-wave-banner")?.classList.remove("show");
+      }
+      // Tick & render active status icons under Exit button
+      if (battle.statusTimers) {
+        if (hStats.spRegen > 4.2 && hero.sp < hero.maxSp) battle.statusTimers.spRegen = Math.max(battle.statusTimers.spRegen || 0, 0.8);
+        const activeIds = [];
+        for (const k of Object.keys(battle.statusTimers)) {
+          if (battle.statusTimers[k] > 0) {
+            battle.statusTimers[k] -= dt;
+            if (battle.statusTimers[k] > 0) activeIds.push(k);
+          }
+        }
+        const stKey = activeIds.join(",");
+        if (stKey !== battle.lastStatusKey) {
+          battle.lastStatusKey = stKey;
+          const stBar = root.querySelector("#aa-status-bar");
+          if (stBar) {
+            stBar.innerHTML = activeIds.map((id) => `<img class="aa-status-ico" src="./assets/ui/status/${id}.png" alt="${id}">`).join("");
+          }
+        }
       }
 
       // Online Room Rally & Position Sync

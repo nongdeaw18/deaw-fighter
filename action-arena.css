@@ -688,3 +688,29 @@ html, body {
 .aa-boss-flash.active {
   animation: aaBossEdgePulse 1.6s ease-in-out 2;
 }
+
+/* ===== Active Status Icon Bar (right under Exit button) ===== */
+.aa-status-bar {
+  position: absolute;
+  top: 48px;
+  right: 12px;
+  z-index: 44;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 196px;
+  pointer-events: none;
+}
+.aa-status-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.78));
+  animation: aaStatusPop 0.18s ease-out;
+}
+@keyframes aaStatusPop {
+  from { transform: scale(0.7); opacity: 0.4; }
+  to { transform: scale(1); opacity: 1; }
+}
