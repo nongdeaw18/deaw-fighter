@@ -426,6 +426,7 @@ export const ENEMY_ROSTER = [
     speed: 132,
     range: 235,
     scale: 1.56,
+    flipFacing: true,
     role: "boss",
   },
 

@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.12 Beta";
+const GAME_VER = "High School Fighter V.1.13 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -2447,7 +2447,8 @@ function startArena(mode) {
       e.state = "hurt";
       e.stateTimer = 0.32;
     }
-    battle.slashFx.push({ x: hero.x, y: hero.y - 36, r: 220, facing: 1, life: 0.42, maxLife: 0.42 });
+    battle.guardianFx = { x: hero.x, y: hero.y, life: 0.95, maxLife: 0.95, r: 220, color: "#fde047", powerStrip: null, noGuardianSprite: true };
+    battle.slashFx.push({ x: hero.x, y: hero.y - 36, r: 240, facing: 1, life: 0.42, maxLife: 0.42 });
     addPopup(hero.x, hero.y - 104, `🙏 อมตะ 3.5วิ + ล้างสถานะ`, "#fde047", 17);
     const fx = root?.querySelector("#aa-luangta-fx");
     if (fx) { fx.classList.remove("show"); void fx.offsetWidth; fx.classList.add("show"); }
@@ -2723,7 +2724,8 @@ function startArena(mode) {
       const sqX = isRun ? 1 - Math.sin(u.animT * 28) * 0.032 : 1;
       ctx.translate(u.x, drawY + runBob);
       if (lean) ctx.rotate(lean);
-      ctx.scale((u.facing >= 0 ? sc : -sc) * sqX, sc * sqY);
+      const flipSign = u.tpl?.flipFacing ? -1 : 1;
+      ctx.scale((u.facing >= 0 ? sc : -sc) * flipSign * sqX, sc * sqY);
       ctx.drawImage(frame, -s.w / 2, -s.h + 14);
       ctx.restore();
     } else {
@@ -3425,7 +3427,7 @@ function startArena(mode) {
         ctx.drawImage(bf, hero.x - bw / 2, hero.y - bh * 0.55, bw, bh);
         ctx.restore();
       }
-      const gs = battle.guardianSheet?.framesByRow?.[4]?.[2] || battle.guardianSheet?.framesByRow?.[0]?.[0];
+      const gs = !gf.noGuardianSprite ? (battle.guardianSheet?.framesByRow?.[4]?.[2] || battle.guardianSheet?.framesByRow?.[0]?.[0]) : null;
       if (gs) {
         ctx.save();
         ctx.translate(gf.x, gf.y);
