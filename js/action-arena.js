@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.20 Beta";
+const GAME_VER = "High School Fighter V.1.21 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -866,13 +866,32 @@ function tryFullscreen(forceManual = false) {
   const isLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
   if (!forceManual && isLocal) return;
   try {
-    if (document.fullscreenElement) {
-      if (forceManual) document.exitFullscreen?.().catch(() => {});
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (fsEl) {
+      if (forceManual) {
+        (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen)?.call(document)?.catch?.(() => {});
+      }
     } else {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-      screen.orientation?.lock?.("landscape").catch(() => {});
+      const rootEl = document.documentElement;
+      const req = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen || rootEl.msRequestFullscreen;
+      if (req) Promise.resolve(req.call(rootEl)).catch(() => {});
+      screen.orientation?.lock?.("landscape")?.catch?.(() => {});
     }
   } catch {}
+}
+
+let autoFsBound = false;
+function bindAutoFullscreen() {
+  if (autoFsBound) return;
+  autoFsBound = true;
+  const trigger = (ev) => {
+    if (ev?.target?.closest?.("#btn-fs, .aa-fs-btn")) return;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (!fsEl) tryFullscreen(false);
+  };
+  document.addEventListener("pointerdown", trigger, { passive: true });
+  document.addEventListener("click", trigger, { passive: true });
+  document.addEventListener("keydown", trigger, { passive: true });
 }
 
 function stopLoop() {
@@ -4040,6 +4059,7 @@ function startArena(mode) {
 
 export function initActionArena(targetEl) {
   root = targetEl || document.getElementById("app") || document.body;
+  bindAutoFullscreen();
   renderLogin();
 }
 
