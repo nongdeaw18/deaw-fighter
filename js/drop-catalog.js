@@ -516,16 +516,15 @@ for (const cfg of BOSS_ELEM_DEFS) {
       innateAffixes: cfg.bAffix,
       img: `./assets/drops/boss-elem/${cfg.elem}-b-${idx}.png`,
     });
-    // Row 3: Legendary Elemental Spirit Companion ("เพื่อนผู้พิทักษ์") — upgradeable in กระเป๋านักเรียน!
+    // Row 3: Legendary Elemental Spirit Companion ("เพื่อนผู้พิทักษ์") — purchased in สหกรณ์ & upgradeable in กระเป๋านักเรียน (never drops!)
     GEAR_CATALOG.push({
       id: `be_${cfg.elem}_p_${idx}`,
       slot: "pet",
       line: cfg.line,
       element: cfg.elem,
       tier: 4,
-      bossOnly: true,
+      bossOnly: false,
       isSpirit: true,
-      minBossLv: 10,
       name: cfg.pets[i],
       atk: 16 + step * 2,
       def: 4 + Math.floor((step + 1) / 2),
@@ -540,7 +539,7 @@ for (const cfg of BOSS_ELEM_DEFS) {
       speed: cfg.pSpecial.speed || 0,
       crit: cfg.pSpecial.crit || 0,
       desc: cfg.pSpecial.desc,
-      price: 2000 + step * 280,
+      price: 1600 + step * 240,
       innateAffixes: cfg.pAffix,
       spiritFx: `./assets/effects/spirit/spirit-fx-${cfg.elem}.jpg`,
       img: `./assets/drops/boss-elem/${cfg.elem}-p-${idx}.png`,
@@ -780,36 +779,37 @@ export function rollDrop(mode, wave, role = "mob") {
 
   if (Math.random() > gearDropChance) return null;
 
+  // Rule: Pets NEVER drop (only purchased in สหกรณ์)!
+  const droppable = (g) => g && g.slot !== "pet";
   let pool;
   if (mode === "boss") {
     // Endless Boss Hunt:
-    // - Lv.1–9: standard non-bossOnly gear (T2–T3)
-    // - Lv.10+: unlocks Boss-Only Legendary Elemental Gear & Spirit Companions ("เพื่อนผู้พิทักษ์")!
+    // - Lv.1–9: standard non-bossOnly gear (T2–T3, no pets)
+    // - Lv.10+: unlocks Boss-Only Legendary Elemental Gear (weapons/armors/boots, no pets)!
     const bLvl = Math.max(1, Number(wave) || 1);
     const roll = Math.random();
     if (bLvl >= 10) {
-      // Chance for Boss-Only Legendary Elemental drop scales from 65% at Lv.10 up to 90% at Lv.20+
       const bossElemChance = Math.min(0.90, 0.65 + (bLvl - 10) * 0.025);
       if (roll < bossElemChance) {
-        pool = GEAR_CATALOG.filter((g) => g.bossOnly);
+        pool = GEAR_CATALOG.filter((g) => droppable(g) && g.bossOnly);
       } else {
-        pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier === 4 && g.line !== "normal");
+        pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.tier === 4 && g.line !== "normal");
       }
     } else {
       const targetTier = bLvl >= 6 ? (roll < 0.72 ? 3 : 2) : (roll < 0.45 ? 3 : 2);
-      pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier === targetTier);
+      pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.tier === targetTier);
     }
-    if (!pool.length) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier >= 2);
+    if (!pool.length) pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.tier >= 2);
   } else if (mode === "coop") {
     const r = Math.random();
-    if (isBoss || r > 0.45) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && (g.line === "cyber" || g.line === "magic") && g.tier <= (wave >= 5 || isBoss ? 4 : 3));
-    else pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line === "normal" && g.tier <= 3);
+    if (isBoss || r > 0.45) pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && (g.line === "cyber" || g.line === "magic") && g.tier <= (wave >= 5 || isBoss ? 4 : 3));
+    else pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.line === "normal" && g.tier <= 3);
   } else {
     const r = Math.random();
-    if (isBoss && r > 0.3) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line !== "normal" && g.tier >= 2 && g.tier <= (wave >= 6 ? 4 : 3));
-    else if (wave >= 4 && r > 0.65) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line === "cyber" && g.tier <= 3);
-    else pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line === "normal" && g.tier <= (wave >= 3 ? 3 : 2));
+    if (isBoss && r > 0.3) pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.line !== "normal" && g.tier >= 2 && g.tier <= (wave >= 6 ? 4 : 3));
+    else if (wave >= 4 && r > 0.65) pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.line === "cyber" && g.tier <= 3);
+    else pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.line === "normal" && g.tier <= (wave >= 3 ? 3 : 2));
   }
-  if (!pool.length) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier <= 2);
+  if (!pool.length) pool = GEAR_CATALOG.filter((g) => droppable(g) && !g.bossOnly && g.tier <= 2);
   return pool[Math.floor(Math.random() * pool.length)];
 }

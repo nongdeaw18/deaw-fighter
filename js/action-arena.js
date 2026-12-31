@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=20";
+} from "./drop-catalog.js?v=21";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.37 Beta";
+const GAME_VER = "High School Fighter V.1.38 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -202,6 +202,24 @@ function ensureBagMigrated(p) {
       if (inst) { inst.lv = Number(lv || 0); p.gearBag.push(inst); }
     }
   }
+  if (!p.petDropCleanedV1) {
+    p.petDropCleanedV1 = true;
+    p.gearBag = (p.gearBag || []).filter((inst) => {
+      const g = getGearById(inst?.id);
+      if (!g || g.slot !== "pet") return true;
+      return inst.bought === true || g.id === "pet_dog";
+    });
+    if (!p.gearBag.some((x) => x.id === "pet_dog")) {
+      const dog = createGearInstance("pet_dog", false);
+      if (dog) { dog.bought = true; p.gearBag.push(dog); }
+    }
+    for (const k of Object.keys(p.ownedGear || {})) {
+      const g = getGearById(k);
+      if (g?.slot === "pet" && !p.gearBag.some((x) => x.id === k)) {
+        delete p.ownedGear[k];
+      }
+    }
+  }
   p.equipped ??= {};
   for (const slot of ["weapon", "armor", "boots", "pet"]) {
     const val = p.equipped[slot];
@@ -209,6 +227,10 @@ function ensureBagMigrated(p) {
     if (!p.gearBag.some((x) => x.uid === val)) {
       const byId = p.gearBag.find((x) => x.id === val);
       if (byId) p.equipped[slot] = byId.uid;
+      else if (slot === "pet") {
+        const fb = p.gearBag.find((x) => getGearById(x.id)?.slot === "pet");
+        p.equipped.pet = fb ? fb.uid : "";
+      }
     }
   }
   return p;
@@ -1379,7 +1401,7 @@ function renderPrepHub() {
   if (prepTab === "hero") {
     const isLocked = Boolean(profile.lockedHero);
     const swapReady = Boolean(profile.guardianSwapReady);
-    bodyHtml = `
+    bodyHtml = `<div class="aa-prep-scroll">
       ${isLocked ? `<div style="padding:7px 12px;margin-bottom:8px;border-radius:10px;background:rgba(120,53,15,0.55);border:1.5px solid #f59e0b;color:#fde68a;font-size:11.5px;font-weight:900;text-align:center;">🔒 ล็อกฮีโร่แล้ว — ${swapReady ? "📖 มีสิทธิ์เปลี่ยนครูผู้พิทักษ์ 1 ครั้ง! เลือกครูที่ต้องการได้เลย" : `ครูผู้พิทักษ์ Lv.${profile.guardianLevel || 1} (ซื้อหนังสือเปลี่ยน/เพิ่มสกิลได้ที่สหกรณ์)`}</div>` : ""}
       <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">1) เลือกฮีโร่ (1 ตัว — ธาตุเลือกจากหินในสหกรณ์)${isLocked ? " 🔒" : ""}</div>
       <div class="aa-cards-4" style="margin-bottom:10px;">
@@ -1415,7 +1437,7 @@ function renderPrepHub() {
           </button>
         `).join("")}
       </div>
-    `;
+    </div>`;
   } else if (prepTab === "gear") {
     unreadDrop = false;
     const ownedList = (profile.gearBag || [])
@@ -1460,6 +1482,7 @@ function renderPrepHub() {
           <div style="min-width:0;">
             <div style="font-size:12px;font-weight:900;color:${tc.text};">
               ${esc(g.name)} ${lv > 0 ? `<span style="color:#fde047;">+${lv}</span>` : ""}
+              <span class="aa-rarity-tag" style="color:${tc.text};background:${tc.bg};border-color:${tc.border};">${tc.name}</span>
               ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
               ${g.isSpirit ? `<span style="font-size:9.5px;color:#facc15;">🐾เพื่อนผู้พิทักษ์</span>` : ""}
             </div>
@@ -1478,47 +1501,51 @@ function renderPrepHub() {
     }
 
     bodyHtml = `
-      <div class="aa-subtabs">
-        ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"]].map(([k, lbl]) => `
-          <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
-        `).join("")}
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px;padding:5px 8px;border-radius:10px;background:rgba(2,6,23,0.72);border:1px solid #334155;">
-        <div style="flex:1;min-width:140px;">
-          <small style="color:#fde68a;font-weight:800;">💎 หินธาตุอาวุธ:</small>
-          <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
-            ${profile.ownedStones.map((el) => {
-              const eo = ELEMENTS[el] || ELEMENTS[""];
-              return `<button type="button" class="aa-subtab ${profile.weaponStone === el ? "active" : ""}" data-wstone="${el}">${eo.icon}${eo.name}</button>`;
-            }).join("")}
+      <div class="aa-prep-fixed">
+        <div class="aa-subtabs">
+          ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"]].map(([k, lbl]) => `
+            <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
+          `).join("")}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px;padding:5px 8px;border-radius:10px;background:rgba(2,6,23,0.72);border:1px solid #334155;">
+          <div style="flex:1;min-width:140px;">
+            <small style="color:#fde68a;font-weight:800;">💎 หินธาตุอาวุธ:</small>
+            <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
+              ${profile.ownedStones.map((el) => {
+                const eo = ELEMENTS[el] || ELEMENTS[""];
+                return `<button type="button" class="aa-subtab ${profile.weaponStone === el ? "active" : ""}" data-wstone="${el}">${eo.icon}${eo.name}</button>`;
+              }).join("")}
+            </div>
+          </div>
+          <div style="flex:1;min-width:140px;">
+            <small style="color:#7dd3fc;font-weight:800;">🛡️ หินธาตุเกราะ:</small>
+            <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
+              ${profile.ownedStones.map((el) => {
+                const eo = ELEMENTS[el] || ELEMENTS[""];
+                return `<button type="button" class="aa-subtab ${profile.armorStone === el ? "active" : ""}" data-astone="${el}">${eo.icon}${eo.name}</button>`;
+              }).join("")}
+            </div>
           </div>
         </div>
-        <div style="flex:1;min-width:140px;">
-          <small style="color:#7dd3fc;font-weight:800;">🛡️ หินธาตุเกราะ:</small>
-          <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
-            ${profile.ownedStones.map((el) => {
-              const eo = ELEMENTS[el] || ELEMENTS[""];
-              return `<button type="button" class="aa-subtab ${profile.armorStone === el ? "active" : ""}" data-astone="${el}">${eo.icon}${eo.name}</button>`;
-            }).join("")}
-          </div>
-        </div>
+        ${detailHtml}
       </div>
-      ${detailHtml}
-      ${ownedList.length ? `<div class="aa-item-grid">${ownedList.map(({ inst, g }) => {
-        const lv = inst.lv || 0;
-        const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
-        const elObj = g.element ? ELEMENTS[g.element] : null;
-        const isEq = profile.equipped[g.slot] === inst.uid;
-        const isSel = selEntry?.inst.uid === inst.uid;
-        const shortStat = g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : g.power ? `PWR+${Math.round(g.power * getUpgradeMult(lv))}` : `T${g.tier}`;
-        return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${isEq ? "equipped" : ""}" style="border-color:${isSel ? "#fde047" : isEq ? "#4ade80" : tc.border};" data-sel-bag="${inst.uid}" title="${esc(g.name)}">
-          ${elObj ? `<span class="aa-tile-tl">${elObj.icon}</span>` : ""}
-          ${isEq ? `<span class="aa-tile-tr eq">${lv > 0 ? `+${lv}` : "ใส่"}</span>` : lv > 0 ? `<span class="aa-tile-tr">+${lv}</span>` : ""}
-          <img src="${esc(g.img)}" alt="">
-          <div class="aa-item-tile-name" style="color:${tc.text};">${esc(g.name)}</div>
-          <div class="aa-item-tile-sub">${shortStat}</div>
-        </button>`;
-      }).join("")}</div>` : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีอุปกรณ์ในหมวดนี้ — ซื้อได้ที่แท็บ 🏪 สหกรณ์ หรือฟาร์มจากเวฟ!</div>`}
+      <div class="aa-prep-scroll">
+        ${ownedList.length ? `<div class="aa-item-grid">${ownedList.map(({ inst, g }) => {
+          const lv = inst.lv || 0;
+          const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
+          const elObj = g.element ? ELEMENTS[g.element] : null;
+          const isEq = profile.equipped[g.slot] === inst.uid;
+          const isSel = selEntry?.inst.uid === inst.uid;
+          const shortStat = g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : g.power ? `PWR+${Math.round(g.power * getUpgradeMult(lv))}` : `T${g.tier}`;
+          return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${isEq ? "equipped" : ""}" style="border-color:${isSel ? "#fde047" : isEq ? "#4ade80" : tc.border};" data-sel-bag="${inst.uid}" title="${esc(g.name)}">
+            ${elObj ? `<span class="aa-tile-tl">${elObj.icon}</span>` : ""}
+            ${isEq ? `<span class="aa-tile-tr eq">${lv > 0 ? `+${lv}` : "ใส่"}</span>` : lv > 0 ? `<span class="aa-tile-tr">+${lv}</span>` : ""}
+            <img src="${esc(g.img)}" alt="">
+            <div class="aa-item-tile-name" style="color:${tc.text};">${esc(g.name)}</div>
+            <div class="aa-item-tile-sub">${shortStat}</div>
+          </button>`;
+        }).join("")}</div>` : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีอุปกรณ์ในหมวดนี้ — ซื้อได้ที่แท็บ 🏪 สหกรณ์ หรือฟาร์มจากเวฟ!</div>`}
+      </div>
     `;
   } else {
     // SHOP TAB — Compact 6-column card grid + top detail bar + 2 boss-only previews per element!
@@ -1559,11 +1586,11 @@ function renderPrepHub() {
         shopEntries.push({ key: `stone:${s.element}`, kind: "stone", s });
       }
     } else if (shopSub === "pets") {
-      for (const g of GEAR_CATALOG.filter((x) => x.slot === "pet" && !x.bossOnly)) {
+      for (const g of GEAR_CATALOG.filter((x) => x.slot === "pet" && !x.isSpirit)) {
         shopEntries.push({ key: `gear:${g.id}`, kind: "gear", g, isV2: false });
       }
-      // Show only 2 Spirit Companions per element in Shop!
-      bossEntries = pickBossElemSample((g) => g.slot === "pet", 2)
+      // Show Spirit Companions (purchasable in สหกรณ์, never drop!)
+      bossEntries = GEAR_CATALOG.filter((x) => x.slot === "pet" && x.isSpirit)
         .map((g) => ({ key: `gear:${g.id}`, kind: "gear", g, isV2: false }));
     } else if (shopSub === "guardian") {
       for (const it of ITEM_CATALOG.filter((x) => x.cat === "guardian")) {
@@ -1620,6 +1647,7 @@ function renderPrepHub() {
             <div style="min-width:0;">
               <div style="font-size:12px;font-weight:900;color:${tc.text};">
                 ${esc(g.name)}
+                <span class="aa-rarity-tag" style="color:${tc.text};background:${tc.bg};border-color:${tc.border};">${tc.name}</span>
                 ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
               </div>
               <div style="font-size:10px;color:#cbd5e1;">${statTxt}</div>
@@ -1717,22 +1745,22 @@ function renderPrepHub() {
       </button>`;
     };
 
-    const shopRows = `
-      ${shopDetailHtml}
-      <div class="aa-item-grid">${shopEntries.map(renderShopTile).join("")}</div>
-      ${bossEntries.length ? `
-        <div class="aa-section-sep">${shopSub === "pets" ? "🐾 ตัวอย่างเพื่อนผู้พิทักษ์สายธาตุ (ดรอปจากล่าบอส Lv.10+ · ตีบวกได้ในกระเป๋านักเรียน)" : "👑 ตัวอย่างอุปกรณ์ตำนานสายธาตุ (ดรอปจากล่าบอส Lv.10+)"}</div>
-        <div class="aa-item-grid">${bossEntries.map(renderShopTile).join("")}</div>
-      ` : ""}
-    `;
-
     bodyHtml = `
-      <div class="aa-subtabs">
-        ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["guardian", "📚 ครูผู้พิทักษ์"], ["items", "🧪 ยา/ไอเทม"]].map(([k, lbl]) => `
-          <button type="button" class="aa-subtab ${shopSub === k ? "active" : ""}" data-ssub="${k}">${lbl}</button>
-        `).join("")}
+      <div class="aa-prep-fixed">
+        <div class="aa-subtabs">
+          ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["guardian", "📚 ครูผู้พิทักษ์"], ["items", "🧪 ยา/ไอเทม"]].map(([k, lbl]) => `
+            <button type="button" class="aa-subtab ${shopSub === k ? "active" : ""}" data-ssub="${k}">${lbl}</button>
+          `).join("")}
+        </div>
+        ${shopDetailHtml}
       </div>
-      ${shopRows}
+      <div class="aa-prep-scroll">
+        <div class="aa-item-grid">${shopEntries.map(renderShopTile).join("")}</div>
+        ${bossEntries.length ? `
+          <div class="aa-section-sep">${shopSub === "pets" ? "🐾 เพื่อนผู้พิทักษ์สายธาตุ (ซื้อที่สหกรณ์ · ตีบวกได้ในกระเป๋านักเรียน · ไม่ดรอปจากมอน)" : "👑 ตัวอย่างอุปกรณ์ตำนานสายธาตุ (ดรอปจากล่าบอส Lv.10+)"}</div>
+          <div class="aa-item-grid">${bossEntries.map(renderShopTile).join("")}</div>
+        ` : ""}
+      </div>
     `;
   }
 
@@ -1784,10 +1812,6 @@ function renderPrepHub() {
               ${slotIcon("weapon")}${slotIcon("armor")}${slotIcon("boots")}${slotIcon("pet")}
             </div>
             ${renderRadarSvg(st)}
-            <div style="display:flex;gap:6px;justify-content:center;margin-top:auto;padding-top:6px;">
-              <span class="aa-pill-money">💰 ${profile.coins}</span>
-              <span class="aa-pill-money aa-pill-ticket">🎟️ ${profile.tickets}</span>
-            </div>
           </aside>
 
           <section class="aa-prep-right" data-ui-win="shop">
@@ -1795,6 +1819,10 @@ function renderPrepHub() {
               <button type="button" class="aa-prep-tab ${prepTab === "hero" ? "active" : ""}" data-ptab="hero">👤 ฮีโร่ & ผู้พิทักษ์</button>
               <button type="button" class="aa-prep-tab ${prepTab === "gear" ? "active" : ""}" data-ptab="gear">🎒 กระเป๋านักเรียน${showDot ? `<span class="aa-dot-badge"></span>` : ""}</button>
               <button type="button" class="aa-prep-tab ${prepTab === "shop" ? "active" : ""}" data-ptab="shop">🏪 สหกรณ์</button>
+            </div>
+            <div class="aa-currency-strip">
+              <span class="aa-pill-money" title="เหรียญทอง">💰 ${profile.coins}</span>
+              <span class="aa-pill-money aa-pill-ticket" title="ตั๋วตีบวกฟรี">🎟️ ตั๋ว ${profile.tickets}</span>
             </div>
             <div class="aa-prep-body">${bodyHtml}</div>
             <div class="aa-prep-foot">
@@ -1983,7 +2011,9 @@ function renderPrepHub() {
       profile.coins -= g.price;
       const inst = createGearInstance(g.id, true);
       if (inst) {
+        inst.bought = true;
         profile.gearBag.push(inst);
+        profile.ownedGear[g.id] = 0;
         profile.equipped[g.slot] = inst.uid;
       }
       saveProfile();
@@ -3308,7 +3338,7 @@ function startArena(mode) {
         ` : `<div style="font-size:11px;color:#cbd5e1;">นำเงินกลับไปตีบวกอาวุธ/เกราะที่สหกรณ์แล้วลุยใหม่ได้เลย!</div>`}
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
           <button type="button" id="res-coop" class="aa-img-btn aa-btn-green" style="height:44px;padding:0 22px;">🏫 กลับสหกรณ์ (อัปของ!)</button>
-          <button type="button" id="res-retry" class="aa-img-btn aa-btn-yellow" style="height:44px;padding:0 18px;">🔄 สู้ใหม่ทันที</button>
+          <button type="button" id="res-mode" class="aa-img-btn aa-btn-yellow" style="height:44px;padding:0 18px;">🧭 เปลี่ยนโหมด</button>
         </div>
       </div>
     `;
@@ -3317,7 +3347,7 @@ function startArena(mode) {
       if (canAnyUpgrade() || unreadDrop) prepTab = "gear";
       renderPrepHub();
     };
-    modal.querySelector("#res-retry").onclick = () => startArena(mode);
+    modal.querySelector("#res-mode").onclick = () => renderModeSelect();
   };
 
   /* ---- Input Wiring (Touch Virtual Joystick + Keyboard WASD/J/Shift/Space/U/I/O) ---- */

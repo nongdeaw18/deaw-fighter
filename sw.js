@@ -1,7 +1,7 @@
-// High School Fighter — Lightweight Asset Cache Service Worker
-// Caches ./assets/** images/sprites locally (stale-while-revalidate) for instant repeat loads.
-// Always fetches HTML/JS/CSS network-first so version updates appear right away.
-const CACHE_NAME = "hsf-assets-v4";
+// High School Fighter — Cache-First Local Asset Storage Service Worker
+// Stores ./assets/** (sprites, stages, FX, icons) on the user's device for instant repeat loads (<1ms).
+// HTML/JS/CSS always stay network-first so version updates arrive immediately.
+const CACHE_NAME = "hsf-assets-v5";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -21,16 +21,16 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache static game assets (sprites, FX, backgrounds, UI icons)
+  // Cache-First for all static game assets (images, sprites, FX, UI) so repeat loads are instant from disk!
   if (url.pathname.includes("/assets/")) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
-        cache.match(req).then((cached) => {
-          const fetchProm = fetch(req).then((res) => {
+        cache.match(req, { ignoreSearch: false }).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
             if (res && res.ok) cache.put(req, res.clone());
             return res;
-          }).catch(() => cached);
-          return cached || fetchProm;
+          });
         })
       )
     );

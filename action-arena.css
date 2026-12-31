@@ -263,7 +263,21 @@ html, body {
   position: absolute; top: -4px; right: -4px; width: 12px; height: 12px;
   border-radius: 999px; background: #ef4444; border: 2px solid #fff;
 }
-.aa-prep-body { flex: 1; overflow-y: auto; min-height: 0; padding-right: 2px; }
+.aa-prep-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.aa-prep-fixed { flex-shrink: 0; }
+.aa-prep-scroll { flex: 1; overflow-y: auto; min-height: 0; padding-right: 3px; }
+.aa-currency-strip {
+  display: flex; justify-content: flex-end; align-items: center; gap: 6px;
+  margin: -4px 0 6px;
+}
+.aa-currency-strip .aa-pill-money {
+  padding: 3px 10px; font-size: 11px;
+}
+.aa-rarity-tag {
+  display: inline-block; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 900; border: 1px solid currentColor;
+  margin-left: 3px; vertical-align: middle;
+}
 .aa-prep-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding-top: 8px; margin-top: 6px; border-top: 1px solid rgba(250,204,21,0.25);
