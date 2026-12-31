@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.08 Beta";
+const GAME_VER = "High School Fighter V.1.09 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -2438,6 +2438,21 @@ function startArena(mode) {
     }
     const heal = Math.round(hero.maxHp * 0.12);
     hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+    battle.shake = Math.max(battle.shake || 0, 9);
+    // Scatter/knock back ALL enemies radially away from the hero + brief awe stun!
+    for (const e of battle.enemies) {
+      if (!e || e.hp <= 0) continue;
+      const dx = e.x - hero.x;
+      const dy = e.y - hero.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const knock = e.role === "boss" ? 130 : e.role === "miniboss" ? 190 : 260;
+      e.x = Math.max(WALK_LEFT + 20, Math.min(WALK_RIGHT - 20, e.x + (dx / dist) * knock));
+      e.y = Math.max(WALK_TOP + 20, Math.min(WALK_BOTTOM - 20, e.y + (dy / dist) * knock * 0.8));
+      e.stunTimer = Math.max(e.stunTimer || 0, e.role === "boss" ? 0.5 : 0.9);
+      e.state = "hurt";
+      e.stateTimer = 0.32;
+    }
+    battle.slashFx.push({ x: hero.x, y: hero.y - 36, r: 220, facing: 1, life: 0.42, maxLife: 0.42 });
     addPopup(hero.x, hero.y - 104, `🙏 อมตะ 3.5วิ + ล้างสถานะ`, "#fde047", 17);
     const fx = root?.querySelector("#aa-luangta-fx");
     if (fx) { fx.classList.remove("show"); void fx.offsetWidth; fx.classList.add("show"); }

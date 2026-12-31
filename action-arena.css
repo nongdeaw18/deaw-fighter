@@ -758,8 +758,11 @@ html, body {
   white-space: nowrap;
 }
 @keyframes aaLuangtaBless {
-  0%   { opacity: 0; transform: scale(0.72); filter: blur(6px); background: radial-gradient(circle, rgba(250,204,21,0.45), transparent 62%); }
-  18%  { opacity: 1; transform: scale(1.04); filter: blur(0px); background: radial-gradient(circle, rgba(250,204,21,0.34), transparent 65%); }
-  58%  { opacity: 1; transform: scale(1.0);  filter: blur(0px); background: radial-gradient(circle, rgba(250,204,21,0.18), transparent 68%); }
-  100% { opacity: 0; transform: scale(1.26); filter: blur(14px); background: radial-gradient(circle, rgba(250,204,21,0), transparent 72%); }
+  0%   { opacity: 0; transform: scale(0.72); filter: blur(6px); background: radial-gradient(circle, rgba(254,240,138,0.68), rgba(245,158,11,0.28) 45%, transparent 70%); }
+  12%  { opacity: 1; transform: scale(1.06); filter: blur(0px) brightness(1.35); background: radial-gradient(circle, rgba(254,249,195,0.62), rgba(250,204,21,0.34) 48%, transparent 72%); }
+  22%  { opacity: 0.92; transform: scale(1.01); filter: blur(0px) brightness(1.05); background: radial-gradient(circle, rgba(250,204,21,0.38), transparent 66%); }
+  34%  { opacity: 1; transform: scale(1.04); filter: blur(0px) brightness(1.32); background: radial-gradient(circle, rgba(254,240,138,0.52), rgba(245,158,11,0.22) 48%, transparent 70%); }
+  48%  { opacity: 0.94; transform: scale(1.0);  filter: blur(0px) brightness(1.08); background: radial-gradient(circle, rgba(250,204,21,0.28), transparent 66%); }
+  62%  { opacity: 1; transform: scale(1.03); filter: blur(0px) brightness(1.26); background: radial-gradient(circle, rgba(254,240,138,0.36), transparent 68%); }
+  100% { opacity: 0; transform: scale(1.28); filter: blur(14px) brightness(1.1); background: radial-gradient(circle, rgba(250,204,21,0), transparent 74%); }
 }
