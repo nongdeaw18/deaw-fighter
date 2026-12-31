@@ -31,13 +31,13 @@ import {
   getGuardianById,
   rollDrop,
 } from "./drop-catalog.js?v=18";
-import { getTitleForLevel } from "./titles.js";
+import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.27 Beta";
+const GAME_VER = "High School Fighter V.1.28 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -251,11 +251,13 @@ function recordLb(mode, score, wave) {
   saveProfile();
   const rows = loadLocalLb();
   const name = profile.name || "ผู้เล่น";
+  const heroTitle = getHeroTitle();
   let row = rows.find((r) => r.username === name);
   if (!row) {
-    row = { username: name, bestWave: { solo: 0, coop: 0 }, bestScore: { solo: 0, coop: 0, boss: 0, pvp: 0 } };
+    row = { username: name, title: heroTitle, bestWave: { solo: 0, coop: 0 }, bestScore: { solo: 0, coop: 0, boss: 0, pvp: 0 } };
     rows.push(row);
   }
+  row.title = heroTitle;
   row.bestWave[mode] = Math.max(row.bestWave?.[mode] || 0, wave || 0);
   row.bestScore[mode] = Math.max(row.bestScore?.[mode] || 0, score || 0);
   try { localStorage.setItem(LB_KEY, JSON.stringify(rows.slice(0, 40))); } catch {}
@@ -850,8 +852,39 @@ function canAnyUpgrade() {
   });
 }
 
+function getBestWaveEver() {
+  return Math.max(profile.bestWave?.solo || 0, profile.bestWave?.coop || 0, battle?.dangerTier || 0);
+}
+
 function getHeroTitle() {
-  return getTitleForLevel(Math.max(1, profile.level || 1));
+  const tier = getTitleTierForWave(getBestWaveEver());
+  if (!profile.title || profile.titleTier == null || tier > profile.titleTier) {
+    profile.titleTier = tier;
+    profile.title = rollRandomTitleForTier(tier);
+    saveProfile();
+  }
+  return profile.title;
+}
+
+function showConfirmModal({ icon = "", title = "", desc = "", okText = "ยืนยัน", cancelText = "ยกเลิก", onConfirm }) {
+  root.querySelector("#aa-confirm-modal")?.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "aa-confirm-modal";
+  wrap.className = "aa-confirm-overlay";
+  wrap.innerHTML = `
+    <div class="aa-confirm-box">
+      ${icon ? `<img class="aa-confirm-ico" src="${esc(icon)}" alt="">` : ""}
+      <div class="aa-confirm-title">${esc(title)}</div>
+      <div class="aa-confirm-desc">${desc}</div>
+      <div class="aa-confirm-btns">
+        <button type="button" class="aa-act-btn green" id="aa-cfm-ok">${esc(okText)}</button>
+        <button type="button" class="aa-act-btn purple" id="aa-cfm-no">${esc(cancelText)}</button>
+      </div>
+    </div>
+  `;
+  root.appendChild(wrap);
+  wrap.querySelector("#aa-cfm-no").onclick = () => wrap.remove();
+  wrap.querySelector("#aa-cfm-ok").onclick = () => { wrap.remove(); onConfirm?.(); };
 }
 
 function plusTagClass(lv) {
@@ -1016,9 +1049,10 @@ function renderLogin() {
       const sc = r.bestScore?.[lbTab] || 0;
       const wv = (lbTab === "solo" || lbTab === "coop") ? ` · W${r.bestWave?.[lbTab] || 0}` : "";
       const isMe = profile.name && r.username === profile.name;
+      const rTitle = r.title || getTitleForLevel(Math.max(r.bestWave?.solo || 0, r.bestWave?.coop || 0), i * 17 + 3);
       return `<div class="aa-lb-row ${isMe ? "me" : ""}">
         <span style="width:22px;color:#fde047;">#${i + 1}</span>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.username)}</span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.username)} <span style="color:#fde68a;font-size:10px;opacity:0.9;">[${esc(rTitle)}]</span></span>
         <span style="color:#7dd3fc;">${sc}${wv}</span>
       </div>`;
     }).join("");
@@ -1312,12 +1346,18 @@ function renderPrepHub() {
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
         <div style="font-size:12px;font-weight:900;color:#fde68a;">2) เลือกครูผู้พิทักษ์ (Lv.${profile.guardianLevel || 1}/5)${isLocked && !swapReady ? " 🔒" : ""}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;align-items:center;">
           ${(profile.guardianLevel || 1) < 5
-            ? `<button type="button" id="btn-guard-up-inline" class="aa-tab-pill active" style="padding:4px 10px;font-size:11px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:1px solid #fde047;">📖 ตีบวกสกิลครู Lv.${(profile.guardianLevel || 1) + 1} (💰${280 + ((profile.guardianLevel || 1) - 1) * 140})</button>`
-            : `<span class="aa-tab-pill" style="padding:4px 10px;font-size:11px;color:#4ade80;">⭐ สกิลครู MAX Lv.5</span>`}
+            ? `<button type="button" id="btn-guard-up-inline" class="aa-guard-ico-btn" title="ตีบวกสกิลครูผู้พิทักษ์ (ปลดล็อกเวฟ 10+)">
+                <img src="./assets/items/guardian-book-upgrade.png" alt="ตีบวกครู">
+                <span>ตีบวก</span>
+              </button>`
+            : `<span class="aa-tab-pill" style="padding:3px 9px;font-size:10.5px;color:#4ade80;">⭐ MAX Lv.5</span>`}
           ${isLocked && !swapReady
-            ? `<button type="button" id="btn-guard-swap-inline" class="aa-tab-pill active" style="padding:4px 10px;font-size:11px;background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:1px solid #c4b5fd;">🔀 ซื้อสิทธิ์เปลี่ยนครู (💰320)</button>`
+            ? `<button type="button" id="btn-guard-swap-inline" class="aa-guard-ico-btn" title="เปลี่ยนครูผู้พิทักษ์ (ปลดล็อกเวฟ 20+)">
+                <img src="./assets/items/guardian-scroll-swap.png" alt="เปลี่ยนครู">
+                <span>เปลี่ยนครู</span>
+              </button>`
             : ""}
         </div>
       </div>
@@ -1399,7 +1439,7 @@ function renderPrepHub() {
               ${profile.tickets > 0 ? `<button type="button" class="aa-act-btn purple" data-up-uid="${inst.uid}" data-use-ticket="1" title="ใช้ตั๋วตีบวกฟรี 1 ใบ">🎟️ (${rate}%)</button>` : ""}
             ` : ""}
             <button type="button" class="aa-act-btn ${isEq ? "" : "green"}" data-eq-uid="${inst.uid}" ${isEq ? "disabled" : ""}>${isEq ? "ใส่อยู่" : "สวมใส่"}</button>
-            ${!isEq ? `<button type="button" class="aa-act-btn" style="background:#7f1d1d;border-color:#fca5a5;" data-sell-uid="${inst.uid}" title="ขายย่อยเป็นเหรียญ">ขาย ${sellVal}💰</button>` : ""}
+            ${!isEq ? `<button type="button" class="aa-act-btn purple" data-sell-uid="${inst.uid}" title="ขายย่อยเป็นเหรียญ">ขาย ${sellVal}💰</button>` : ""}
           </div>
         </div>`;
       }).join("") : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีอุปกรณ์ในหมวดนี้ — ซื้อได้ที่แท็บ 🏪 สหกรณ์ หรือฟาร์มจากเวฟ!</div>`}
@@ -1597,22 +1637,56 @@ function renderPrepHub() {
   root.querySelector("#btn-guard-up-inline")?.addEventListener("click", () => {
     const curLv = profile.guardianLevel || 1;
     if (curLv >= 5) { showToast("ครูผู้พิทักษ์เลเวลสูงสุดแล้ว!"); return; }
-    const cost = 280 + (curLv - 1) * 140;
-    if (profile.coins < cost) { showToast(`เหรียญไม่พอ (ต้องใช้ 💰${cost})`); return; }
-    profile.coins -= cost;
-    profile.guardianLevel = curLv + 1;
-    saveProfile();
-    showToast(`📖 อัปเกรดครูผู้พิทักษ์เป็น Lv.${profile.guardianLevel} สำเร็จ!`);
-    renderPrepHub();
+    const bestW = getBestWaveEver();
+    if (bestW < 10) {
+      showToast(`🔒 ต้องเล่นถึงเวฟ 10 ขึ้นไปก่อนจึงจะตีบวกสกิลครูได้ (ตอนนี้สูงสุดเวฟ ${bestW})`);
+      return;
+    }
+    const costTable = [0, 2500, 5500, 11000, 22000];
+    const rateTable = [100, 60, 40, 25, 15];
+    const cost = costTable[curLv] || 22000;
+    const rate = rateTable[curLv] || 15;
+    showConfirmModal({
+      icon: "./assets/items/guardian-book-upgrade.png",
+      title: `ตีบวกสกิลครูผู้พิทักษ์ Lv.${curLv} → Lv.${curLv + 1}`,
+      desc: `พลังโจมตีครูทั้งฉากจะแรงขึ้นอย่างมาก!<br>ค่าใช้จ่าย: <b style="color:#fde047;">💰 ${cost.toLocaleString()}</b> · โอกาสสำเร็จ: <b style="color:#f87171;">${rate}%</b><br>ต้องการดำเนินการตีบวกหรือไม่?`,
+      okText: `ตีบวก (💰${cost.toLocaleString()})`,
+      onConfirm: () => {
+        if (profile.coins < cost) { showToast(`เหรียญไม่พอ (ต้องใช้ 💰${cost.toLocaleString()})`); return; }
+        profile.coins -= cost;
+        if (Math.random() * 100 < rate) {
+          profile.guardianLevel = curLv + 1;
+          saveProfile();
+          showToast(`✨ ตีบวกสำเร็จ! ครูผู้พิทักษ์เลื่อนเป็น Lv.${profile.guardianLevel}!`);
+        } else {
+          saveProfile();
+          showToast(`💥 ตีบวกล้มเหลว! (โอกาส ${rate}%) ลองใหม่อีกครั้ง`);
+        }
+        renderPrepHub();
+      },
+    });
   });
   root.querySelector("#btn-guard-swap-inline")?.addEventListener("click", () => {
-    const cost = 320;
-    if (profile.coins < cost) { showToast(`เหรียญไม่พอ (ต้องใช้ 💰${cost})`); return; }
-    profile.coins -= cost;
-    profile.guardianSwapReady = true;
-    saveProfile();
-    showToast("🔀 ปลดล็อกสิทธิ์เปลี่ยนครูแล้ว! กดเลือกครูที่ต้องการได้เลย");
-    renderPrepHub();
+    const bestW = getBestWaveEver();
+    if (bestW < 20) {
+      showToast(`🔒 ต้องเล่นถึงเวฟ 20 ขึ้นไปก่อนจึงจะเปลี่ยนครูผู้พิทักษ์ได้ (ตอนนี้สูงสุดเวฟ ${bestW})`);
+      return;
+    }
+    const cost = 4500;
+    showConfirmModal({
+      icon: "./assets/items/guardian-scroll-swap.png",
+      title: "เปลี่ยนครูผู้พิทักษ์",
+      desc: `ใช้ม้วนคัมภีร์ปลดล็อกสิทธิ์เลือกครูผู้พิทักษ์ใหม่ 1 ครั้ง<br>ค่าใช้จ่าย: <b style="color:#fde047;">💰 ${cost.toLocaleString()}</b><br>ต้องการปลดล็อกสิทธิ์เปลี่ยนครูหรือไม่?`,
+      okText: `ยืนยัน (💰${cost.toLocaleString()})`,
+      onConfirm: () => {
+        if (profile.coins < cost) { showToast(`เหรียญไม่พอ (ต้องใช้ 💰${cost.toLocaleString()})`); return; }
+        profile.coins -= cost;
+        profile.guardianSwapReady = true;
+        saveProfile();
+        showToast("📜 ปลดล็อกสิทธิ์เปลี่ยนครูแล้ว! กดเลือกครูที่ต้องการได้เลย");
+        renderPrepHub();
+      },
+    });
   });
   root.querySelectorAll("[data-pick-guard]").forEach((b) => {
     b.onclick = () => {
@@ -1783,7 +1857,7 @@ function startArena(mode) {
         <div class="aa-hud-tl">
           <img class="aa-hud-avatar" src="${esc(hStats.cls.portrait)}" alt="">
           <div class="aa-hud-bars">
-            <div class="aa-hud-name">${hStats.cls.icon} Lv.<span id="hud-lv-txt">${profile.level || 1}</span> ${esc(profile.name)} ${LINES[hStats.atkLine].icon}${ELEMENTS[hStats.atkElement].icon}</div>
+            <div class="aa-hud-name">${hStats.cls.icon} Lv.<span id="hud-lv-txt">${profile.level || 1}</span> ${esc(profile.name)} ${LINES[hStats.atkLine].icon}${ELEMENTS[hStats.atkElement].icon} <span class="aa-hud-title" id="hud-hero-title">[${esc(getHeroTitle())}]</span></div>
             <div class="aa-bar"><div class="aa-bar-fill aa-bar-hp" id="hud-hp-fill" style="width:100%"></div><div class="aa-bar-txt" id="hud-hp-txt">${hStats.maxHp}/${hStats.maxHp}</div></div>
             <div class="aa-bar"><div class="aa-bar-fill aa-bar-sp" id="hud-sp-fill" style="width:100%"></div><div class="aa-bar-txt" id="hud-sp-txt">${hStats.maxSp}/${hStats.maxSp}</div></div>
             <div class="aa-bar" style="height:5px;"><div class="aa-bar-fill aa-bar-exp" id="hud-exp-fill" style="width:0%"></div></div>
@@ -3754,6 +3828,8 @@ function startArena(mode) {
             hero.x = (WALK_LEFT + WALK_RIGHT) / 2;
             hero.y = (WALK_TOP + WALK_BOTTOM) / 2;
             spawnWave(battle.dangerTier);
+            const ht = root.querySelector("#hud-hero-title");
+            if (ht) ht.textContent = `[${getHeroTitle()}]`;
           } else if (st.phase === "hold" && st.t <= 0) {
             root.querySelector("#aa-stage-trans")?.classList.remove("show");
             battle.stageTrans = null;

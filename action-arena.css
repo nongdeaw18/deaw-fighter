@@ -940,3 +940,85 @@ html, body {
   border-radius: 8px;
   font-size: 16px;
 }
+
+/* Compact Guardian Upgrade & Swap Icon Buttons */
+.aa-guard-ico-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 5px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+.aa-guard-ico-btn:active { transform: scale(0.92); }
+.aa-guard-ico-btn img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.7));
+}
+.aa-guard-ico-btn span {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fde68a;
+  text-shadow: 0 1px 3px #000;
+  line-height: 1;
+}
+
+/* Confirmation Modal (Guardian Upgrade / Swap) */
+.aa-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 8, 18, 0.76);
+  padding: 16px;
+}
+.aa-confirm-box {
+  width: min(90vw, 360px);
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #2b1a0f 0%, #1a0f08 100%);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.8);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.aa-confirm-ico {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgba(250, 204, 21, 0.45));
+}
+.aa-confirm-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fde047;
+}
+.aa-confirm-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #f1f5f9;
+}
+.aa-confirm-btns {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+  justify-content: center;
+}
+
+/* In-Game Hero Title next to Element Icon */
+.aa-hud-title {
+  color: #fde68a;
+  font-size: 10px;
+  font-weight: 800;
+  opacity: 0.95;
+}
