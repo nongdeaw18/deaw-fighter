@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.50 Beta";
+const GAME_VER = "High School Fighter V.1.51 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -183,6 +183,7 @@ function defaultProfile() {
     armorStone: "",
     items: { milk: 2, energy: 1, icepop: 1 },
     quickItem: "milk",
+    quickItem2: "energy",
     bossLevel: 1,
     savedWave: { solo: 1, coop: 1 },
     bestWave: { solo: 0, coop: 0 },
@@ -194,6 +195,7 @@ function defaultProfile() {
 function ensureBagMigrated(p) {
   if (p.guardianId === "music") p.guardianId = "art";
   if (p.quickItem === "luangta") p.quickItem = "milk";
+  if (p.quickItem2 === "luangta" || p.quickItem2 == null) p.quickItem2 = "energy";
   if (typeof p.avatar === "string" && (p.avatar.includes("-sheet-") || p.avatar.includes(" idle.png"))) {
     p.avatar = "";
   }
@@ -1581,6 +1583,69 @@ function renderPrepHub() {
     </div>`;
   } else if (prepTab === "gear") {
     unreadDrop = false;
+    const renderStoneBtn = (el, attrName, activeEl) => {
+      const eo = ELEMENTS[el] || ELEMENTS[""];
+      const stObj = STONE_CATALOG.find((s) => s.element === el) || STONE_CATALOG[0];
+      return `<button type="button" class="aa-stone-ico ${activeEl === el ? "active" : ""}" ${attrName}="${el}" title="${esc(eo.name)}">
+        <img src="${esc(stObj.img)}" alt="${esc(eo.name)}">
+      </button>`;
+    };
+
+    const bagSubtabsHtml = `
+      <div class="aa-subtabs-row">
+        <div class="aa-subtabs">
+          ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"], ["items", "🧪 ไอเทม"]].map(([k, lbl]) => `
+            <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
+          `).join("")}
+        </div>
+        ${currencyHtml}
+      </div>`;
+
+    if (gearSub === "items") {
+      const ownedItems = ITEM_CATALOG.filter((it) => it.cat !== "guardian" && (profile.items[it.id] || 0) > 0);
+      let selItem = ownedItems.find((it) => `item:${it.id}` === selectedBagUid) || ownedItems[0] || null;
+      if (selItem) selectedBagUid = `item:${selItem.id}`;
+      let itemDetailHtml = "";
+      if (selItem) {
+        const qty = profile.items[selItem.id] || 0;
+        const isQ1 = profile.quickItem === selItem.id;
+        const isQ2 = profile.quickItem2 === selItem.id;
+        itemDetailHtml = `
+          <div class="aa-detail-bar">
+            <img src="${esc(selItem.img)}" alt="">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(selItem.name)} <span style="color:#7dd3fc;">×${qty}</span></div>
+              <div style="font-size:10.5px;color:#e2e8f0;">${esc(selItem.desc)}</div>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" class="aa-act-btn ${isQ1 ? "" : "amber"}" data-set-quick="${selItem.id}" ${isQ1 ? "disabled" : ""}>${isQ1 ? "ช่อง 1 ✓" : "พกช่อง 1"}</button>
+              <button type="button" class="aa-act-btn ${isQ2 ? "" : "green"}" data-set-quick2="${selItem.id}" ${isQ2 ? "disabled" : ""}>${isQ2 ? "ช่อง 2 ✓" : "พกช่อง 2"}</button>
+            </div>
+          </div>`;
+      }
+      bodyHtml = `
+        <div class="aa-prep-fixed">
+          ${bagSubtabsHtml}
+          ${itemDetailHtml}
+        </div>
+        <div class="aa-prep-scroll">
+          ${ownedItems.length ? `<div class="aa-item-grid">${ownedItems.map((it) => {
+            const qty = profile.items[it.id] || 0;
+            const isQ1 = profile.quickItem === it.id;
+            const isQ2 = profile.quickItem2 === it.id;
+            const isSel = selItem?.id === it.id;
+            const tag = isQ1 && isQ2 ? "1·2" : isQ1 ? "ช่อง1" : isQ2 ? "ช่อง2" : "";
+            return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${isQ1 || isQ2 ? "equipped" : ""}" data-sel-bag="item:${it.id}" title="${esc(it.name)}">
+              ${tag ? `<span class="aa-tile-tl" style="color:#4ade80;">${tag}</span>` : ""}
+              <span class="aa-tile-tr ${isQ1 || isQ2 ? "eq" : ""}">×${qty}</span>
+              <img src="${esc(it.img)}" alt="">
+              <div class="aa-item-tile-name" style="color:#fde68a;">${esc(it.name)}</div>
+              <div class="aa-item-tile-sub">กดใช้งาน</div>
+            </button>`;
+          }).join("")}</div>` : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีไอเทมในกระเป๋า — ซื้อได้ที่แท็บ 🏪 สหกรณ์ → 🧪 ไอเทม!</div>`}
+        </div>
+      `;
+    } else {
     const rawOwned = (profile.gearBag || [])
       .map((inst) => ({ inst, g: getGearById(inst.id) }))
       .filter(({ g }) => g && (gearSub === "all" || g.slot === gearSub || (gearSub === "pet" && g.slot === "spirit")))
@@ -1667,24 +1732,9 @@ function renderPrepHub() {
         </div>`;
     }
 
-    const renderStoneBtn = (el, attrName, activeEl) => {
-      const eo = ELEMENTS[el] || ELEMENTS[""];
-      const stObj = STONE_CATALOG.find((s) => s.element === el) || STONE_CATALOG[0];
-      return `<button type="button" class="aa-stone-ico ${activeEl === el ? "active" : ""}" ${attrName}="${el}" title="${esc(eo.name)}">
-        <img src="${esc(stObj.img)}" alt="${esc(eo.name)}">
-      </button>`;
-    };
-
     bodyHtml = `
       <div class="aa-prep-fixed">
-        <div class="aa-subtabs-row">
-          <div class="aa-subtabs">
-            ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"]].map(([k, lbl]) => `
-              <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
-            `).join("")}
-          </div>
-          ${currencyHtml}
-        </div>
+        ${bagSubtabsHtml}
         <div class="aa-stone-bar">
           <div class="aa-stone-group">
             <small style="color:#fde68a;">💎 อาวุธ:</small>
@@ -1718,6 +1768,7 @@ function renderPrepHub() {
         }).join("")}</div>` : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีอุปกรณ์ในหมวดนี้ — ซื้อได้ที่แท็บ 🏪 สหกรณ์ หรือฟาร์มจากเวฟ!</div>`}
       </div>
     `;
+    }
   } else {
     // SHOP TAB — Compact 6-column card grid + top detail bar + 2 boss-only previews per element!
     const pickBossElemSample = (filterFn, perElem = 2) => {
@@ -1854,7 +1905,8 @@ function renderPrepHub() {
       } else if (selShop.kind === "item") {
         const it = selShop.it;
         const qty = profile.items[it.id] || 0;
-        const isQ = profile.quickItem === it.id;
+        const isQ1 = profile.quickItem === it.id;
+        const isQ2 = profile.quickItem2 === it.id;
         shopDetailHtml = `
           <div class="aa-detail-bar">
             <img src="${esc(it.img)}" alt="">
@@ -1862,8 +1914,9 @@ function renderPrepHub() {
               <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(it.name)} <span style="color:#7dd3fc;">×${qty}</span></div>
               <div style="font-size:10px;color:#cbd5e1;">${esc(it.desc)}</div>
             </div>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="aa-act-btn ${isQ ? "" : "amber"}" data-set-quick="${it.id}" ${isQ ? "disabled" : ""}>${isQ ? "พกอยู่" : "พก"}</button>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" class="aa-act-btn ${isQ1 ? "" : "amber"}" data-set-quick="${it.id}" ${isQ1 ? "disabled" : ""}>${isQ1 ? "ช่อง1✓" : "พก1"}</button>
+              <button type="button" class="aa-act-btn ${isQ2 ? "" : "purple"}" data-set-quick2="${it.id}" ${isQ2 ? "disabled" : ""}>${isQ2 ? "ช่อง2✓" : "พก2"}</button>
               <button type="button" class="aa-act-btn green" data-buy-item="${it.id}" ${profile.coins < it.price ? "disabled" : ""}>+${it.price}💰</button>
             </div>
           </div>`;
@@ -2295,6 +2348,9 @@ function renderPrepHub() {
   root.querySelectorAll("[data-set-quick]").forEach((b) => {
     b.onclick = () => { profile.quickItem = b.dataset.setQuick; saveProfile(); renderPrepHub(); };
   });
+  root.querySelectorAll("[data-set-quick2]").forEach((b) => {
+    b.onclick = () => { profile.quickItem2 = b.dataset.setQuick2; saveProfile(); renderPrepHub(); };
+  });
   root.querySelector("#aa-prep-back").onclick = renderModeSelect;
   root.querySelector("#aa-btn-fight").onclick = async () => {
     if (roomMgr.getCode() && roomMgr.getIsHost()) {
@@ -2406,9 +2462,13 @@ function startArena(mode) {
             <img src="${esc(hStats.pet?.img || "./assets/ui/btn20/pet.png")}" alt="Pet">
             <div class="aa-cd-mask" id="cd-pet" style="display:none;"></div>
           </button>
-          <button type="button" class="aa-ctrl-btn aa-btn-item" id="btn-act-item" aria-label="ไอเทม">
-            <img src="${esc(ITEM_CATALOG.find((x) => x.id === profile.quickItem)?.img || "./assets/ui/btn20/item.png")}" alt="Item">
+          <button type="button" class="aa-ctrl-btn aa-btn-item" id="btn-act-item" aria-label="ไอเทมช่อง 1">
+            <img src="${esc(ITEM_CATALOG.find((x) => x.id === profile.quickItem)?.img || "./assets/items/school-milk.png")}" alt="Item 1">
             <span class="aa-mini-label" id="hud-item-qty">×${profile.items[profile.quickItem] || 0}</span>
+          </button>
+          <button type="button" class="aa-ctrl-btn aa-btn-item2" id="btn-act-item2" aria-label="ไอเทมช่อง 2">
+            <img src="${esc(ITEM_CATALOG.find((x) => x.id === profile.quickItem2)?.img || "./assets/items/energy-drink.png")}" alt="Item 2">
+            <span class="aa-mini-label" id="hud-item2-qty">×${profile.items[profile.quickItem2] || 0}</span>
           </button>
           <button type="button" class="aa-ctrl-btn aa-btn-luangta" id="btn-act-luangta" aria-label="หลวงตามหาเดียว">
             <img src="./assets/items/luangta-mahadeaw.png" alt="หลวงตามหาเดียว">
@@ -3515,9 +3575,9 @@ function startArena(mode) {
     if (fx) { fx.classList.remove("show"); void fx.offsetWidth; fx.classList.add("show"); }
   };
 
-  const triggerItem = () => {
+  const triggerItem = (slotNum = 1) => {
     if (!battle?.running || hero.hp <= 0) return;
-    const id = profile.quickItem;
+    const id = slotNum === 2 ? profile.quickItem2 : profile.quickItem;
     const it = ITEM_CATALOG.find((x) => x.id === id);
     if (!it || (profile.items[id] || 0) <= 0) { showToast("ไอเทมหมดแล้ว — ซื้อได้ที่สหกรณ์"); return; }
     profile.items[id]--;
@@ -3591,7 +3651,9 @@ function startArena(mode) {
       addPopup(hero.x, hero.y - 134, it.aoeStun ? `💫 คลื่นสตั้น!` : it.aoeChill ? `🕸️ รัดสโลว์ศัตรู!` : `💥 คลื่นกระแทก!`, "#fde047", 17);
     }
     const qEl = root.querySelector("#hud-item-qty");
-    if (qEl) qEl.textContent = `×${profile.items[id] || 0}`;
+    if (qEl) qEl.textContent = `×${profile.items[profile.quickItem] || 0}`;
+    const qEl2 = root.querySelector("#hud-item2-qty");
+    if (qEl2) qEl2.textContent = `×${profile.items[profile.quickItem2] || 0}`;
   };
 
   const finishBattle = (victory, retreated = false) => {
@@ -3734,7 +3796,8 @@ function startArena(mode) {
   bindActionTap("#btn-act-jump", triggerJump);
   bindActionTap("#btn-act-stand", triggerGuardian);
   bindActionTap("#btn-act-pet", triggerPet);
-  bindActionTap("#btn-act-item", triggerItem);
+  bindActionTap("#btn-act-item", () => triggerItem(1));
+  bindActionTap("#btn-act-item2", () => triggerItem(2));
   bindActionTap("#btn-act-luangta", triggerLuangta);
   const rallyBtn = root.querySelector("#btn-act-rally");
   if (rallyBtn) {
@@ -3758,7 +3821,8 @@ function startArena(mode) {
     if (k === " " || k === "l") triggerJump();
     if (k === "u" || k === "1") triggerGuardian();
     if (k === "i" || k === "2") triggerPet();
-    if (k === "o" || k === "3") triggerItem();
+    if (k === "o" || k === "3") triggerItem(1);
+    if (k === "p" || k === "4") triggerItem(2);
   };
   const onKeyUp = (e) => {
     if (!battle) return;

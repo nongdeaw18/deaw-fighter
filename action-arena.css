@@ -646,6 +646,7 @@ html, body {
 .aa-btn-stand { right: clamp(70px, 15.8vh, 94px); bottom: clamp(66px, 15vh, 88px); width: clamp(52px, 11.8vh, 68px); height: clamp(52px, 11.8vh, 68px); }
 .aa-btn-pet { right: clamp(128px, 29vh, 168px); bottom: clamp(58px, 13vh, 76px); width: clamp(42px, 9.5vh, 54px); height: clamp(42px, 9.5vh, 54px); }
 .aa-btn-item { right: clamp(188px, 42.5vh, 240px); bottom: 2px; width: clamp(42px, 9.5vh, 54px); height: clamp(42px, 9.5vh, 54px); }
+.aa-btn-item2 { right: clamp(238px, 53.5vh, 302px); bottom: 2px; width: clamp(42px, 9.5vh, 54px); height: clamp(42px, 9.5vh, 54px); }
 .aa-mini-label {
   position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%);
   padding: 0 5px; border-radius: 999px;
