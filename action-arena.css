@@ -714,3 +714,52 @@ html, body {
   from { transform: scale(0.7); opacity: 0.4; }
   to { transform: scale(1); opacity: 1; }
 }
+
+/* ===== Luangta Mahadeaw Button (next to milk box) & Golden Blessing Overlay ===== */
+.aa-btn-luangta {
+  right: clamp(188px, 42.5vh, 240px);
+  bottom: 2px;
+  width: clamp(42px, 9.5vh, 54px);
+  height: clamp(42px, 9.5vh, 54px);
+  border-radius: 50%;
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.72));
+}
+.aa-luangta-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  opacity: 0;
+}
+.aa-luangta-fx.show {
+  animation: aaLuangtaBless 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.aa-luangta-fx img {
+  width: clamp(150px, 34vh, 240px);
+  height: clamp(150px, 34vh, 240px);
+  object-fit: contain;
+  filter: drop-shadow(0 0 28px rgba(250, 204, 21, 0.95)) drop-shadow(0 0 60px rgba(245, 158, 11, 0.75));
+}
+.aa-luangta-txt {
+  padding: 6px 22px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(120, 53, 15, 0.85), rgba(161, 98, 7, 0.92), rgba(120, 53, 15, 0.85));
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  font-size: clamp(12px, 2.3vh, 17px);
+  font-weight: 900;
+  text-shadow: 0 2px 6px #000;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.65);
+  white-space: nowrap;
+}
+@keyframes aaLuangtaBless {
+  0%   { opacity: 0; transform: scale(0.72); filter: blur(6px); background: radial-gradient(circle, rgba(250,204,21,0.45), transparent 62%); }
+  18%  { opacity: 1; transform: scale(1.04); filter: blur(0px); background: radial-gradient(circle, rgba(250,204,21,0.34), transparent 65%); }
+  58%  { opacity: 1; transform: scale(1.0);  filter: blur(0px); background: radial-gradient(circle, rgba(250,204,21,0.18), transparent 68%); }
+  100% { opacity: 0; transform: scale(1.26); filter: blur(14px); background: radial-gradient(circle, rgba(250,204,21,0), transparent 72%); }
+}

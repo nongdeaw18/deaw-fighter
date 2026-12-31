@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.07 Beta";
+const GAME_VER = "High School Fighter V.1.08 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1670,6 +1670,10 @@ function startArena(mode) {
 
         <!-- Non-blocking Wave Banner -->
         <div class="aa-boss-flash" id="aa-boss-flash"></div>
+        <div class="aa-luangta-fx" id="aa-luangta-fx">
+          <img src="./assets/items/luangta-mahadeaw.png" alt="หลวงตามหาเดียว">
+          <div class="aa-luangta-txt">🙏 หลวงตามหาเดียวได้คุ้มครองท่านแล้ว</div>
+        </div>
         <div class="aa-wave-banner" id="aa-wave-banner">WAVE 1</div>
 
         <!-- Virtual Joystick Left (Real joy.webp + thumb.webp) -->
@@ -1703,6 +1707,11 @@ function startArena(mode) {
           <button type="button" class="aa-ctrl-btn aa-btn-item" id="btn-act-item" aria-label="ไอเทม">
             <img src="${esc(ITEM_CATALOG.find((x) => x.id === profile.quickItem)?.img || "./assets/ui/btn20/item.png")}" alt="Item">
             <span class="aa-mini-label" id="hud-item-qty">×${profile.items[profile.quickItem] || 0}</span>
+          </button>
+          <button type="button" class="aa-ctrl-btn aa-btn-luangta" id="btn-act-luangta" aria-label="หลวงตามหาเดียว" style="display:${(profile.items.luangta || 0) > 0 ? "flex" : "none"};">
+            <img src="./assets/items/luangta-mahadeaw.png" alt="หลวงตามหาเดียว">
+            <div class="aa-cd-mask" id="cd-luangta" style="display:none;"></div>
+            <span class="aa-mini-label" id="hud-luangta-qty">×${profile.items.luangta || 0}</span>
           </button>
         </div>
         <div class="aa-ally-hud-list" id="aa-ally-hud-list"></div>
@@ -1775,6 +1784,7 @@ function startArena(mode) {
     jumpCd: 0,
     standCd: 0,
     petCd: 0,
+    luangtaCd: 0,
     invuln: 0,
     atkBuffTimer: 0,
     defBuffTimer: 0,
@@ -2412,6 +2422,31 @@ function startArena(mode) {
     }
   };
 
+  const triggerLuangta = () => {
+    if (!battle?.running || hero.hp <= 0) return;
+    const qty = profile.items.luangta || 0;
+    if (qty <= 0) { showToast("หลวงตามหาเดียวหมดแล้ว — ซื้อได้ที่สหกรณ์"); return; }
+    if (hero.luangtaCd > 0) { showToast(`หลวงตามหาเดียว คูลดาวน์ ${hero.luangtaCd.toFixed(1)} วิ`); return; }
+    profile.items.luangta = qty - 1;
+    saveProfile();
+    hero.invuln = Math.max(hero.invuln, 3.5);
+    hero.luangtaCd = 25.0;
+    // Cleanse all negative status effects!
+    if (battle.statusTimers) {
+      for (const deb of ["stun", "poison", "chill", "burn"]) delete battle.statusTimers[deb];
+      battle.lastStatusKey = "__force__";
+    }
+    const heal = Math.round(hero.maxHp * 0.12);
+    hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+    addPopup(hero.x, hero.y - 104, `🙏 อมตะ 3.5วิ + ล้างสถานะ`, "#fde047", 17);
+    const fx = root?.querySelector("#aa-luangta-fx");
+    if (fx) { fx.classList.remove("show"); void fx.offsetWidth; fx.classList.add("show"); }
+    const lQty = root?.querySelector("#hud-luangta-qty");
+    if (lQty) lQty.textContent = `×${profile.items.luangta}`;
+    const lBtn = root?.querySelector("#btn-act-luangta");
+    if (lBtn && profile.items.luangta <= 0) lBtn.style.display = "none";
+  };
+
   const triggerItem = () => {
     if (!battle?.running || hero.hp <= 0) return;
     const id = profile.quickItem;
@@ -2550,6 +2585,8 @@ function startArena(mode) {
   root.querySelector("#btn-act-stand").onclick = triggerGuardian;
   root.querySelector("#btn-act-pet").onclick = triggerPet;
   root.querySelector("#btn-act-item").onclick = triggerItem;
+  const ltBtn = root.querySelector("#btn-act-luangta");
+  if (ltBtn) ltBtn.onclick = triggerLuangta;
   const rallyBtn = root.querySelector("#btn-act-rally");
   if (rallyBtn) {
     rallyBtn.onclick = () => {
@@ -2706,6 +2743,7 @@ function startArena(mode) {
       hero.jumpCd = Math.max(0, hero.jumpCd - dt);
       hero.standCd = Math.max(0, hero.standCd - dt);
       hero.petCd = Math.max(0, hero.petCd - dt);
+      hero.luangtaCd = Math.max(0, hero.luangtaCd - dt);
       hero.invuln = Math.max(0, hero.invuln - dt);
       hero.atkBuffTimer = Math.max(0, hero.atkBuffTimer - dt);
       hero.defBuffTimer = Math.max(0, hero.defBuffTimer - dt);
@@ -3583,6 +3621,7 @@ function startArena(mode) {
     setCd("#btn-act-jump", "#cd-jump", hero.jumpCd);
     setCd("#btn-act-stand", "#cd-stand", hero.standCd);
     setCd("#btn-act-pet", "#cd-pet", hero.petCd);
+    setCd("#btn-act-luangta", "#cd-luangta", hero.luangtaCd);
 
     const ring = root.querySelector("#aa-charge-ring");
     if (ring) {
