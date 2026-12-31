@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.02 Beta";
+const GAME_VER = "High School Fighter V.1.03 Beta";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -2989,6 +2989,17 @@ function startArena(mode) {
     const camY = Math.max(0, Math.min(WORLD_H - ARENA_H, hero.y - ARENA_H / 2));
     ctx.fillStyle = "#141418";
     ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+    const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP;
+    const outerR = Math.round(Math.max(LIGHT_INNER_RADIUS + 40, LIGHT_OUTER_RADIUS + flicker));
+    const inLight = (x, y, pad = 20) => Math.hypot(x - hero.x, y - hero.y) <= outerR * 0.94 + pad;
+    const lightFade = (x, y) => {
+      const d = Math.hypot(x - hero.x, y - hero.y);
+      const fadeStart = outerR * 0.62;
+      const fadeEnd = outerR * 0.92;
+      if (d <= fadeStart) return 1;
+      if (d >= fadeEnd) return 0;
+      return 1 - (d - fadeStart) / Math.max(1, fadeEnd - fadeStart);
+    };
     const inView = (x, y, m = 160) => x >= camX - m && x <= camX + ARENA_W + m && y >= camY - m && y <= camY + ARENA_H + m;
     ctx.save();
     if (battle.shake > 0) {
@@ -3022,7 +3033,7 @@ function startArena(mode) {
     // Loots on ground — bobbing + tier glow (revealed naturally by light radius)
     const bob = Math.sin(ts * 0.006) * 4;
     for (const l of battle.loots) {
-      if (!inView(l.x, l.y, 64)) continue;
+      if (!inView(l.x, l.y, 64) || !inLight(l.x, l.y, 0)) continue;
       if (l.type === "gear" && l.gear) {
         const gi = loadSimpleImg(l.gear.img);
         const tc = TIER_COLORS[l.gear.tier] || TIER_COLORS[1];
@@ -3108,10 +3119,14 @@ function startArena(mode) {
       if (a && a.hp > 0 && inView(a.x, a.y, 160)) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.78) });
     }
     for (const e of battle.enemies) {
-      if (!inView(e.x, e.y, 180)) continue;
+      if (!inView(e.x, e.y, 180) || !inLight(e.x, e.y, 12)) continue;
+      const eFade = lightFade(e.x, e.y);
+      if (eFade <= 0.02) continue;
       drawList.push({
         y: e.y,
         draw: () => {
+          ctx.save();
+          ctx.globalAlpha = eFade;
           drawUnit(e, 0.86);
           if (e.hp > 0 && e.role !== "boss") {
             const bw = 48 * e.scale, bx = e.x - bw / 2, by = e.y - 90 * e.scale;
@@ -3124,6 +3139,7 @@ function startArena(mode) {
               ctx.fillText("👑", bx - 3, by + 8);
             }
           }
+          ctx.restore();
         },
       });
     }
@@ -3201,7 +3217,7 @@ function startArena(mode) {
     // Real-image Projectiles (capped & viewport-culled!)
     if (battle.projectiles.length > 40) battle.projectiles.splice(0, battle.projectiles.length - 40);
     for (const pr of battle.projectiles) {
-      if (!inView(pr.x, pr.y, 160)) continue;
+      if (!inView(pr.x, pr.y, 160) || (pr.from !== "player" && !inLight(pr.x, pr.y, 10))) continue;
       const ang = Math.atan2(pr.vy, pr.vx);
       if (pr.isCharged && battle.fxChargeBlast?.frames?.length) {
         const cb = battle.fxChargeBlast;
@@ -3264,8 +3280,6 @@ function startArena(mode) {
     // Cached Radial Light Radius / Darkness Overlay (redraws only when hero moves or radius shifts)
     const hx = hero.x - camX;
     const hy = hero.y - camY - 24;
-    const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP;
-    const outerR = Math.round(Math.max(LIGHT_INNER_RADIUS + 40, LIGHT_OUTER_RADIUS + flicker));
     if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 6) {
       lastLightX = hx;
       lastLightY = hy;
@@ -3276,8 +3290,8 @@ function startArena(mode) {
       lg.addColorStop(0.25, "rgba(5, 5, 10, 0)");
       lg.addColorStop(0.45, "rgba(5, 5, 10, 0.25)");
       lg.addColorStop(0.65, "rgba(5, 5, 10, 0.62)");
-      lg.addColorStop(0.85, "rgba(5, 5, 10, 0.88)");
-      lg.addColorStop(1.0, "rgba(5, 5, 10, 0.97)");
+      lg.addColorStop(0.85, "rgba(5, 5, 10, 0.92)");
+      lg.addColorStop(1.0, "rgba(5, 5, 10, 1)");
       lightCtx.fillStyle = lg;
       lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
     }
