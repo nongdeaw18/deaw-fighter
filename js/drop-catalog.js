@@ -238,6 +238,8 @@ export const LINES = {
  * Line (Normal > Cyber > Magic > Normal): beat +15%, lose -10%
  * Combined multiplier is clamped to [0.75, 1.35] so matchups matter without one-shots.
  */
+export const ENABLE_LINE_MATCHUP = false; // v2: set true to activate Normal / Cyber / Magic 3-line matchup
+
 export function computeMatchup(atkEl, atkLine, defEl, defLine) {
   let elDelta = 0;
   let lineDelta = 0;
@@ -249,7 +251,7 @@ export function computeMatchup(atkEl, atkLine, defEl, defLine) {
   }
   const aLn = LINES[atkLine || "normal"];
   const dLn = LINES[defLine || "normal"];
-  if (aLn && dLn && aLn.id !== dLn.id) {
+  if (ENABLE_LINE_MATCHUP && aLn && dLn && aLn.id !== dLn.id) {
     if (aLn.beats === dLn.id) lineDelta = 0.15;
     else if (dLn.beats === aLn.id) lineDelta = -0.1;
   }
@@ -446,6 +448,113 @@ export const ENEMY_ROSTER = [
     range: 245,
     scale: 1.54,
     role: "boss",
+  },
+  // === 7 NEW 8x8 ANIMAL BOSSES & MINIBOSSES (idle 0, run 1, atk 2, skill 3, hurt 4, dead 5, jump 6, dash 7) ===
+  {
+    id: "boss_panda",
+    name: "มินิบอสแพนด้าเกราะ",
+    sheet: "./assets/bosses/sheets-8x8/panda-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "normal", element: "earth", archetype: "aoe", hp: 360, atk: 24, def: 5, speed: 126, range: 210, scale: 1.32, role: "miniboss",
+  },
+  {
+    id: "boss_capybara",
+    name: "มินิบอสคาปิบาร่า",
+    sheet: "./assets/bosses/sheets-8x8/capybara-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "normal", element: "light", archetype: "charger", hp: 340, atk: 23, def: 5, speed: 132, range: 220, scale: 1.30, role: "miniboss",
+  },
+  {
+    id: "boss_croc",
+    name: "มินิบอสจระเข้พิษ",
+    sheet: "./assets/bosses/sheets-8x8/croc-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "water", archetype: "aoe", hp: 380, atk: 25, def: 5, speed: 124, range: 220, scale: 1.34, role: "miniboss",
+  },
+  {
+    id: "boss_stone_turtle",
+    name: "มินิบอสเต่าศิลา",
+    sheet: "./assets/bosses/sheets-8x8/stone-turtle-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "normal", element: "earth", archetype: "aoe", hp: 420, atk: 22, def: 9, speed: 112, range: 205, scale: 1.34, role: "miniboss",
+  },
+  {
+    id: "boss_snow_wolf",
+    name: "บอสหมาป่าหิมะ",
+    sheet: "./assets/bosses/sheets-8x8/snow-wolf-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "water", archetype: "aoe", hp: 720, atk: 29, def: 6, speed: 142, range: 245, scale: 1.52, role: "boss",
+  },
+  {
+    id: "boss_iron_rhino",
+    name: "บอสแรดเกราะเหล็ก",
+    sheet: "./assets/bosses/sheets-8x8/iron-rhino-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "cyber", element: "earth", archetype: "charger", hp: 780, atk: 30, def: 9, speed: 130, range: 250, scale: 1.56, role: "boss",
+  },
+  {
+    id: "boss_kangaroo",
+    name: "บอสจิงโจ้นักมวย",
+    sheet: "./assets/bosses/sheets-8x8/kangaroo-boss.jpg",
+    bgType: "black", cols: 8, rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "cyber", element: "wind", archetype: "charger", hp: 740, atk: 31, def: 6, speed: 148, range: 240, scale: 1.54, role: "boss",
+  },
+
+  // === MILESTONE BOSSES (Every 10 Waves: 10, 20, 30, 40, then random every 10) & LAST BOSS (Every 50 Waves) ===
+  {
+    id: "boss_milestone_10",
+    name: "บอสครูเดียว คริสตัล",
+    sheet: "./assets/bosses/sheets-8x8/deaw-boss-10-crystal.jpg",
+    bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 10,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "water", archetype: "aoe", hp: 1150, atk: 33, def: 8, speed: 142, range: 245, scale: 1.66, role: "boss",
+  },
+  {
+    id: "boss_milestone_20",
+    name: "บอสครูเดียว มังกรหยก",
+    sheet: "./assets/bosses/sheets-8x8/deaw-boss-20-dragon.jpg",
+    bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 20,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "wind", archetype: "aoe", hp: 1220, atk: 34, def: 9, speed: 144, range: 250, scale: 1.66, role: "boss",
+  },
+  {
+    id: "boss_milestone_30",
+    name: "บอสครูเดียว สายฟ้า",
+    sheet: "./assets/bosses/sheets-8x8/deaw-boss-30-thunder.jpg",
+    bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 30,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "cyber", element: "wind", archetype: "charger", hp: 1280, atk: 36, def: 8, speed: 154, range: 255, scale: 1.66, role: "boss",
+  },
+  {
+    id: "boss_milestone_40",
+    name: "บอสครูเดียว เพลิงพิโรธ",
+    sheet: "./assets/bosses/sheets-8x8/deaw-boss-40-fire.jpg",
+    bgType: "black", cols: 8, rows: 8, milestoneBoss: true, milestoneWave: 40,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "fire", archetype: "aoe", hp: 1350, atk: 38, def: 9, speed: 148, range: 255, scale: 1.68, role: "boss",
+  },
+  {
+    id: "boss_milestone_void",
+    name: "บอสครูเดียว จักรพรรดิแสงมืด",
+    sheet: "./assets/bosses/sheets-8x8/deaw-boss-void.jpg",
+    bgType: "black", cols: 8, rows: 8, milestoneBoss: true,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "dark", archetype: "aoe", hp: 1320, atk: 37, def: 9, speed: 148, range: 255, scale: 1.68, role: "boss",
+  },
+  {
+    id: "boss_last_deaw",
+    name: "เดียวเดอะลาสบอส",
+    sheet: "./assets/bosses/sheets-8x8/deaw-last-boss.jpg",
+    bgType: "black", cols: 8, rows: 8, isLastBoss: true,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic", element: "dark", archetype: "aoe", hp: 3600, atk: 44, def: 13, speed: 150, range: 265, scale: 1.92, role: "boss",
   },
 
   // === 9 NEW 8x10 SHEETS ===

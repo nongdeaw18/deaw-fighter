@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=15";
+} from "./drop-catalog.js?v=16";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.15 Beta";
+const GAME_VER = "High School Fighter V.1.16 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1891,7 +1891,7 @@ function startArena(mode) {
   }
   if (guardian.powerFx) bootTasks.push(loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; }));
   for (const eTpl of ENEMY_ROSTER) {
-    if (eTpl?.sheet) bootTasks.push(loadSheet8x10(eTpl.sheet, eTpl.bgType || "white", eTpl.cols || 8, eTpl.rows || 10));
+    if (eTpl?.sheet && eTpl.role === "mob") bootTasks.push(loadSheet8x10(eTpl.sheet, eTpl.bgType || "white", eTpl.cols || 8, eTpl.rows || 10));
   }
   battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
@@ -1993,12 +1993,18 @@ function startArena(mode) {
     const displayName = affix ? `${v.label} · ${tpl.name} (${affix.name})` : v.label && tpl.role !== "boss" ? `${v.label} · ${tpl.name}` : tpl.name;
     const isBossOrMini = tpl.role === "boss" || tpl.role === "miniboss";
     const bossStatusPool = ["lifesteal", "stun", "poison", "chill", "burn", "reflect"];
+    const bossElementPool = ["earth", "water", "wind", "fire", "light", "dark"];
     const bossAffixes = [];
-    if (isBossOrMini) {
+    if (tpl.isLastBoss) {
+      bossAffixes.push(...bossStatusPool);
+    } else if (isBossOrMini) {
       const cnt = tpl.role === "boss" ? 3 : 2;
       const sh = [...bossStatusPool].sort(() => Math.random() - 0.5);
       for (let k = 0; k < cnt; k++) bossAffixes.push(sh[k]);
     }
+    const rolledElement = isBossOrMini
+      ? bossElementPool[Math.floor(Math.random() * bossElementPool.length)]
+      : (tpl.element || "");
     const e = {
       id: tpl.id + "_" + Math.random().toString(36).slice(2, 7),
       tpl,
@@ -2017,7 +2023,7 @@ function startArena(mode) {
       scale: (tpl.scale || 1) * v.scaleMult,
       variant: v,
       line: tpl.line || "normal",
-      element: tpl.element || "",
+      element: rolledElement,
       archetype: tpl.archetype || "melee",
       role: tpl.role || "mob",
       sheet: null,
@@ -2070,24 +2076,39 @@ function startArena(mode) {
       return;
     }
 
+    const pickMilestoneBoss = (waveNum) => {
+      if (waveNum > 0 && waveNum % 50 === 0) {
+        return ENEMY_ROSTER.find((e) => e.isLastBoss) || null;
+      }
+      if (waveNum > 0 && waveNum % 10 === 0) {
+        const exact = ENEMY_ROSTER.find((e) => e.milestoneBoss && e.milestoneWave === waveNum);
+        if (exact) return exact;
+        const mPool = ENEMY_ROSTER.filter((e) => e.milestoneBoss);
+        if (mPool.length) return mPool[Math.floor(Math.random() * mPool.length)];
+      }
+      return null;
+    };
+
     if (mode === "boss") {
       applyEnv(true);
       const bLvl = profile.bossLevel;
-      const bosses = ENEMY_ROSTER.filter((e) => e.role === "boss");
-      const pickBoss = bosses[(bLvl - 1) % bosses.length];
+      const specialBoss = pickMilestoneBoss(bLvl);
+      const bosses = ENEMY_ROSTER.filter((e) => e.role === "boss" && !e.isLastBoss && !e.milestoneBoss);
+      const pickBoss = specialBoss || bosses[(bLvl - 1) % bosses.length];
       spawnEnemy(pickBoss, 1 + (bLvl - 1) * 0.45, 1 + (bLvl - 1) * 0.25, hero.x + 420, hero.y, "boss");
       triggerBossAlert();
       const escPool = ENEMY_ROSTER.filter((e) => e.role === "mob");
       for (let i = 0; i < 2; i++) {
         spawnEnemy(escPool[Math.floor(Math.random() * escPool.length)], 1 + (bLvl - 1) * 0.25, 1 + (bLvl - 1) * 0.15, hero.x + 340 + i * 70, hero.y - 110 + i * 220);
       }
-      showBanner(`👑 ล่าบอส Lv.${bLvl} · ${pickBoss.name}`, true);
+      showBanner(pickBoss.isLastBoss ? "👑 เดียวเดอะลาสบอสมาแล้ว !!!" : `👑 ล่าบอส Lv.${bLvl} · ${pickBoss.name}`, true);
       if (wavePill) { wavePill.textContent = `👑 ล่าบอส Lv.${bLvl}`; wavePill.classList.add("boss"); }
       return;
     }
 
     // Solo / Co-op Endless Wave (NON-STOP!)
-    const isBossWave = w % 3 === 0;
+    const milestoneBoss = pickMilestoneBoss(w);
+    const isBossWave = Boolean(milestoneBoss) || w % 3 === 0;
     applyEnv(isBossWave);
     const coopBoost = mode === "coop" ? 1.32 : 1.0;
     const hpScale = (1 + (w - 1) * 0.18) * coopBoost;
@@ -2098,7 +2119,7 @@ function startArena(mode) {
       ? ENEMY_ROSTER.filter((e) => e.role === "mob" && e.line === "normal")
       : ENEMY_ROSTER.filter((e) => e.role === "mob");
     const miniPool = ENEMY_ROSTER.filter((e) => e.role === "miniboss");
-    const bossPool = ENEMY_ROSTER.filter((e) => e.role === "boss");
+    const bossPool = ENEMY_ROSTER.filter((e) => e.role === "boss" && !e.isLastBoss && !e.milestoneBoss);
 
     for (let i = 0; i < count; i++) {
       const tpl = mobPool[Math.floor(Math.random() * mobPool.length)];
@@ -2107,7 +2128,19 @@ function startArena(mode) {
       const sy = WALK_TOP + 30 + Math.random() * (WALK_BOTTOM - WALK_TOP - 60);
       spawnEnemy(tpl, hpScale, atkScale, sx, sy);
     }
-    if (isBossWave) {
+    if (milestoneBoss) {
+      const bx = Math.max(WALK_LEFT + 60, Math.min(WALK_RIGHT - 60, hero.x + (hero.facing >= 0 ? 480 : -480)));
+      spawnEnemy(milestoneBoss, hpScale, atkScale * 1.08, bx, hero.y, "boss");
+      battle.stageBossSpawned = true;
+      triggerBossAlert();
+      showBanner(
+        milestoneBoss.isLastBoss
+          ? "👑 เดียวเดอะลาสบอสมาแล้ว !!!"
+          : `👑 บอสประจำเวฟ ${w} · ${milestoneBoss.name} ปรากฏตัว!`,
+        true
+      );
+      if (wavePill) { wavePill.textContent = milestoneBoss.isLastBoss ? `👑 LAST BOSS LV.${w}` : `👑 WAVE ${w} (BOSS)`; wavePill.classList.add("boss"); }
+    } else if (isBossWave) {
       const bTpl = w >= 6 ? bossPool[Math.floor(w / 3) % bossPool.length] : miniPool[Math.floor(w / 3) % miniPool.length];
       spawnEnemy(bTpl, hpScale * 0.92, atkScale * 1.05, WALK_RIGHT + 80, 470);
       showBanner(`👑 BOSS WAVE ${w}!`, true);
@@ -3099,28 +3132,28 @@ function startArena(mode) {
           } else if (e.role === "boss" || e.role === "miniboss") {
             // Randomly pick between charge slam, radial energy burst, or AoE circle!
             const roll = Math.random();
-            e.atkCd = e.role === "boss" ? 2.25 : 2.65;
+            e.atkCd = e.tpl?.isLastBoss ? 1.85 : e.role === "boss" ? 2.25 : 2.65;
             e.state = "skill"; e.stateTimer = 0.52;
             if (roll < 0.34) {
               // Charge dash toward hero
-              battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 320, t: 0.58, maxT: 0.58, dmg: e.atk * 1.25, el: e.element, line: e.line, owner: e });
+              battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: e.tpl?.isLastBoss ? 370 : 320, t: 0.58, maxT: 0.58, dmg: e.atk * 1.25, el: e.element, line: e.line, owner: e });
               battle.slashFx.push({ x: e.x + e.facing * 42, y: e.y - 36, r: 115, isEnemy: true, facing: e.facing, life: 0.32, maxLife: 0.32 });
             } else if (roll < 0.68) {
               // Radial energy burst projectiles
-              const pCount = e.role === "boss" ? 6 : 4;
+              const pCount = e.tpl?.isLastBoss ? 10 : e.role === "boss" ? 6 : 4;
               for (let k = 0; k < pCount; k++) {
                 const a = (Math.PI * 2 * k) / pCount + e.animT;
                 battle.projectiles.push({
                   from: "enemy", x: e.x, y: e.y - 44,
                   vx: Math.cos(a) * 260, vy: Math.sin(a) * 225,
                   dmg: e.atk * 0.78, el: e.element, line: e.line, radius: 12,
-                  pierce: 1, hitIds: new Set(), color: "#c084fc", life: 2.5, owner: e,
+                  pierce: 1, hitIds: new Set(), color: e.tpl?.isLastBoss ? "#facc15" : "#c084fc", life: 2.5, owner: e,
                 });
               }
               battle.slashFx.push({ x: e.x, y: e.y - 40, r: 120, isEnemy: true, facing: e.facing, life: 0.34, maxLife: 0.34 });
             } else {
               // Targeted AoE slam
-              battle.telegraphs.push({ type: "circle", x: hero.x, y: hero.y, r: e.role === "boss" ? 130 : 92, t: 0.72, maxT: 0.72, dmg: e.atk * 1.22, el: e.element, line: e.line, owner: e });
+              battle.telegraphs.push({ type: "circle", x: hero.x, y: hero.y, r: e.tpl?.isLastBoss ? 155 : e.role === "boss" ? 130 : 92, t: 0.72, maxT: 0.72, dmg: e.atk * 1.22, el: e.element, line: e.line, owner: e });
             }
           } else if (e.archetype === "aoe") {
             e.atkCd = e.role === "boss" ? 2.4 : 2.8;
@@ -3271,7 +3304,7 @@ function startArena(mode) {
           }
           if (battle.kills >= battle.nextBossKill) {
             battle.nextBossKill += 32 + battle.dangerTier * 4;
-            const bPool = ENEMY_ROSTER.filter((e) => e.role === "boss" || e.role === "miniboss");
+            const bPool = ENEMY_ROSTER.filter((e) => (e.role === "boss" || e.role === "miniboss") && !e.isLastBoss && !e.milestoneBoss);
             const lionBoss = ENEMY_ROSTER.find((e) => e.id === "boss_winged_lion");
             const bTpl = (!battle.stageBossSpawned && lionBoss) ? lionBoss : bPool[Math.floor(Math.random() * bPool.length)];
             battle.stageBossSpawned = true;
@@ -3301,7 +3334,9 @@ function startArena(mode) {
             hero.x = (WALK_LEFT + WALK_RIGHT) / 2;
             hero.y = (WALK_TOP + WALK_BOTTOM) / 2;
             spawnWave(battle.dangerTier);
-            showBanner(`🗺️ เข้าสู่ฉากใหม่ (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${battle.dangerTier}`, false);
+            if (battle.dangerTier % 10 !== 0) {
+              showBanner(`🗺️ เข้าสู่ฉากใหม่ (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${battle.dangerTier}`, false);
+            }
           }
         }
       }
