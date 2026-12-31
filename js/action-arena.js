@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=16";
+} from "./drop-catalog.js?v=17";
 import { getTitleForLevel } from "./titles.js";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.17 Beta";
+const GAME_VER = "High School Fighter V.1.18 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1861,6 +1861,7 @@ function startArena(mode) {
     enemies: [],
     projectiles: [],
     chargeBeams: [],
+    bossBeams: [],
     telegraphs: [],
     loots: [],
     props: [],
@@ -2067,10 +2068,16 @@ function startArena(mode) {
       chargeVx: 0,
       chargeVy: 0,
       chargeTime: 0,
+      beamChargeTimer: 0,
+      beamCd: tpl.isDeawBoss ? 5.5 : 999,
+      beamSheetObj: null,
       deadTimer: 0,
       isPvp: false,
     };
     loadSheet8x10(tpl.sheet, tpl.bgType || "white", tpl.cols || 8, tpl.rows || 10).then((s) => { e.sheet = s; });
+    if (tpl.beamSheet) {
+      loadBeamStrip1xN(tpl.beamSheet, tpl.beamRows || 6).then((bs) => { e.beamSheetObj = bs; });
+    }
     battle.enemies.push(e);
     return e;
   };
@@ -2134,7 +2141,7 @@ function startArena(mode) {
       for (let i = 0; i < 2; i++) {
         spawnEnemy(escPool[Math.floor(Math.random() * escPool.length)], 1 + (bLvl - 1) * 0.25, 1 + (bLvl - 1) * 0.15, hero.x + 340 + i * 70, hero.y - 110 + i * 220);
       }
-      showBanner(pickBoss.isLastBoss ? "👑 เดียวเดอะลาสบอสมาแล้ว !!!" : `👑 ล่าบอส Lv.${bLvl} · ${pickBoss.name}`, true);
+      showBanner(pickBoss.isLastBoss ? "👑 ครูเดียวเดอะลาสบอสมาแล้ว !!!" : pickBoss.isDeawBoss ? `👑 ${pickBoss.name} ปรากฏตัว!` : `👑 ล่าบอส Lv.${bLvl} · ${pickBoss.name}`, true);
       if (wavePill) { wavePill.textContent = `👑 ล่าบอส Lv.${bLvl}`; wavePill.classList.add("boss"); }
       return;
     }
@@ -2168,8 +2175,8 @@ function startArena(mode) {
       triggerBossAlert();
       showBanner(
         milestoneBoss.isLastBoss
-          ? "👑 เดียวเดอะลาสบอสมาแล้ว !!!"
-          : `👑 บอสประจำเวฟ ${w} · ${milestoneBoss.name} ปรากฏตัว!`,
+          ? "👑 ครูเดียวเดอะลาสบอสมาแล้ว !!!"
+          : `👑 ${milestoneBoss.name} ปรากฏตัว!`,
         true
       );
       if (wavePill) { wavePill.textContent = milestoneBoss.isLastBoss ? `👑 LAST BOSS LV.${w}` : `👑 WAVE ${w} (BOSS)`; wavePill.classList.add("boss"); }
@@ -2840,6 +2847,19 @@ function startArena(mode) {
       ctx.restore();
     }
 
+    // Boss Charging Aura when a ครูเดียว boss is charging its mega beam!
+    if (u.beamChargeTimer > 0 && battle.fxChargeAura?.frames?.length) {
+      const ca = battle.fxChargeAura;
+      const pf = ca.frames[Math.floor((performance.now() * 0.022) % ca.frames.length)];
+      const cw = 215 * sc;
+      const ch = cw * (ca.h / Math.max(1, ca.w));
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = 0.88;
+      ctx.drawImage(pf, u.x - cw / 2, drawY - ch * 0.56 + 4, cw, ch);
+      ctx.restore();
+    }
+
     if (frame) {
       ctx.save();
       const isRun = u.state === "run";
@@ -3097,6 +3117,35 @@ function startArena(mode) {
         }
         e.stateTimer = Math.max(0, e.stateTimer - dt);
         e.atkCd = Math.max(0, e.atkCd - dt);
+        if (e.beamCd > 0) e.beamCd = Math.max(0, e.beamCd - dt);
+
+        // ครูเดียว Boss Mega-Beam Charge Phase (1.3s warning so player can Dash / Jump / Luangta!)
+        if (e.beamChargeTimer > 0) {
+          e.beamChargeTimer -= dt;
+          e.state = "skill";
+          e.facing = hero.x >= e.x ? 1 : -1;
+          if (e.beamChargeTimer <= 0) {
+            const isLast = Boolean(e.tpl?.isLastBoss);
+            const bDir = e.facing >= 0 ? 1 : -1;
+            const bDur = isLast ? 1.55 : 1.15;
+            battle.bossBeams.push({
+              owner: e,
+              x: e.x + bDir * 36 * e.scale,
+              y: e.y - 46 * e.scale,
+              dir: bDir,
+              len: isLast ? 1200 : 920,
+              halfH: isLast ? 132 : 84,
+              life: bDur,
+              maxLife: bDur,
+              isLastBoss: isLast,
+              sheetObj: e.beamSheetObj || battle.fxChargeBeam || null,
+              hitHero: false,
+              dodgedHero: false,
+            });
+            battle.shake = Math.max(battle.shake || 0, isLast ? 18 : 12);
+          }
+          continue;
+        }
 
         // Status DoTs (poison / burn) & crowd control (chill / stun)
         if (e.poisonTimer > 0) {
@@ -3194,6 +3243,16 @@ function startArena(mode) {
               pierce: 1, hitIds: new Set(), color: "#fb7185", life: 2.2, owner: e,
             });
           } else if (e.role === "boss" || e.role === "miniboss") {
+            // ครูเดียว Bosses periodically charge & fire a devastating straight beam!
+            if (e.tpl?.isDeawBoss && e.beamCd <= 0 && Math.abs(hero.y - e.y) < 220) {
+              e.beamCd = e.tpl.isLastBoss ? 8.5 : 10.5;
+              e.beamChargeTimer = e.tpl.isLastBoss ? 1.35 : 1.25;
+              e.state = "skill";
+              e.stateTimer = e.beamChargeTimer;
+              triggerBossAlert();
+              showBanner(`⚡ ${e.tpl.name} กำลังชาร์จพลัง! แดช/กระโดด/ใช้หลวงตาหลบ!`, true);
+              continue;
+            }
             // Randomly pick between charge slam, radial energy burst, or AoE circle!
             const roll = Math.random();
             e.atkCd = e.tpl?.isLastBoss ? 1.85 : e.role === "boss" ? 2.25 : 2.65;
@@ -3292,6 +3351,54 @@ function startArena(mode) {
               e.stateTimer = 0.28;
               e.facing = -bm.dir;
               hurtEnemy(e, bm.tickDmg, bm.el, bm.line, bm.isCrit && Math.random() < 0.45, bm.dir * 8, 0);
+            }
+          }
+        }
+      }
+
+      // Update active ครูเดียว Boss Mega-Beams (Dodge via Dash / Jump / Luangta invuln!)
+      for (let i = battle.bossBeams.length - 1; i >= 0; i--) {
+        const bm = battle.bossBeams[i];
+        bm.life -= dt;
+        if (bm.owner && bm.owner.hp > 0) {
+          bm.x = bm.owner.x + bm.dir * 36 * bm.owner.scale;
+          bm.y = bm.owner.y - 46 * bm.owner.scale;
+        }
+        if (bm.life <= 0) {
+          battle.bossBeams.splice(i, 1);
+          continue;
+        }
+        if (!bm.hitHero && hero.hp > 0) {
+          const relX = (hero.x - bm.x) * bm.dir;
+          const relY = Math.abs((hero.y - 34) - bm.y);
+          if (relX >= -20 && relX <= bm.len && relY <= bm.halfH) {
+            if (hero.dashTime > 0 || hero.z >= 26 || hero.invuln > 0) {
+              if (!bm.dodgedHero) {
+                bm.dodgedHero = true;
+                addPopup(hero.x, hero.y - 108, "💨 หลบพลังชาร์จได้!", "#fde047", 18);
+              }
+            } else {
+              bm.hitHero = true;
+              const prevHp = hero.hp;
+              if (bm.isLastBoss) {
+                const targetHp = Math.max(1, Math.round(hero.maxHp * 0.05));
+                hero.hp = prevHp > targetHp ? targetHp : 0;
+                battle.shake = 24;
+              } else {
+                const heavyDmg = Math.round(hero.maxHp * 0.625);
+                hero.hp = Math.max(0, hero.hp - heavyDmg);
+                battle.shake = 18;
+              }
+              const taken = Math.max(1, prevHp - hero.hp);
+              hero.invuln = 0.65;
+              hero.state = "hurt";
+              hero.stateTimer = 0.35;
+              hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x + bm.dir * 48));
+              addPopup(hero.x, hero.y - 110, `💥 -${taken}`, "#ff3b5c", 24);
+              if (hero.hp <= 0) {
+                hero.state = "dead";
+                finishBattle(false);
+              }
             }
           }
         }
@@ -3685,6 +3792,30 @@ function startArena(mode) {
         ctx.translate(bm.x, bm.y);
         ctx.scale(bm.dir, 1);
         ctx.drawImage(pf, -18, -drawH / 2, drawW + 18, drawH);
+        ctx.restore();
+      }
+    }
+
+    // Real-image ครูเดียว Boss Mega-Beams (huge straight beam, extra massive for ครูเดียวเดอะลาสบอส!)
+    if (battle.bossBeams?.length) {
+      for (const bm of battle.bossBeams) {
+        const cb = bm.sheetObj || battle.fxChargeBeam;
+        if (!cb?.frames?.length) continue;
+        const prog = Math.min(0.999, Math.max(0, 1 - bm.life / bm.maxLife));
+        let fIdx = 0;
+        if (prog < 0.16) fIdx = Math.min(2, Math.floor((prog / 0.16) * 3));
+        else if (prog < 0.84) fIdx = 2 + (Math.floor((ts * 0.02)) % 4);
+        else fIdx = 5;
+        const pf = cb.frames[fIdx] || cb.frames[cb.frames.length - 1];
+        const drawW = bm.len;
+        const drawH = bm.isLastBoss ? Math.max(255, bm.halfH * 2.35) : Math.max(168, bm.halfH * 2.2);
+        const fade = bm.life < 0.22 ? Math.max(0, bm.life / 0.22) : 1;
+        ctx.save();
+        ctx.globalCompositeOperation = cb.blend || "screen";
+        ctx.globalAlpha = 0.98 * fade;
+        ctx.translate(bm.x, bm.y);
+        ctx.scale(bm.dir, 1);
+        ctx.drawImage(pf, -24, -drawH / 2, drawW + 24, drawH);
         ctx.restore();
       }
     }
