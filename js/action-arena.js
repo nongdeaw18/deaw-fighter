@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=25";
+} from "./drop-catalog.js?v=26";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.49 Beta";
+const GAME_VER = "High School Fighter V.1.50 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -193,6 +193,7 @@ function defaultProfile() {
 
 function ensureBagMigrated(p) {
   if (p.guardianId === "music") p.guardianId = "art";
+  if (p.quickItem === "luangta") p.quickItem = "milk";
   if (typeof p.avatar === "string" && (p.avatar.includes("-sheet-") || p.avatar.includes(" idle.png"))) {
     p.avatar = "";
   }
@@ -4395,7 +4396,7 @@ function startArena(mode) {
             if (hero.invuln <= 0.45) {
               const stunDur = e.role === "boss" ? 2.2 : 1.65;
               hero.stunTimer = Math.max(hero.stunTimer || 0, stunDur);
-              addStatus("stun", stunDur);
+              markStatus("stun", stunDur);
               addPopup(hero.x, hero.y - 118, `💫 ชนติดสตั้น ${stunDur.toFixed(1)}วิ!`, "#facc15", 17);
             }
             e.chargeTime = 0;

@@ -562,7 +562,6 @@ export const STONE_CATALOG = [
 ];
 
 export const ITEM_CATALOG = [
-  { id: "luangta", name: "หลวงตามหาเดียว", desc: "อมตะชั่วขณะ 3.5 วิ + ล้างสถานะผิดปกติทั้งหมด + ฟื้น HP 12% (CD 25 วิ)", invulnSec: 3.5, cleanseAll: true, healPct: 0.12, cd: 25, price: 180, img: "./assets/items/luangta-mahadeaw.png" },
   { id: "milk", name: "นมโรงเรียน", desc: "ฟื้น HP +40%", healPct: 0.4, price: 60, img: "./assets/items/school-milk.png" },
   { id: "energy", name: "เครื่องดื่มชูกำลัง", desc: "ฟื้น SP +60 & ATK ชั่วคราว", spRestore: 60, atkBuffSec: 8, price: 85, img: "./assets/items/energy-drink.png" },
   { id: "icepop", name: "ไอติมแท่ง", desc: "ฟื้น HP +25% & ล้างคูลดาวน์ Dash", healPct: 0.25, resetDash: true, price: 50, img: "./assets/items/ice-pop.png" },
