@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=19";
+} from "./drop-catalog.js?v=20";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.35 Beta";
+const GAME_VER = "High School Fighter V.1.36 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -304,27 +304,29 @@ function computeHeroStats() {
   const wLv = wInst?.lv || 0;
   const aLv = aInst?.lv || 0;
   const bLv = bInst?.lv || 0;
+  const pLv = pInst?.lv || 0;
 
   const wMult = getUpgradeMult(wLv);
   const aMult = getUpgradeMult(aLv);
   const bMult = getUpgradeMult(bLv);
+  const pMult = getUpgradeMult(pLv);
 
   const lv = Math.max(1, Number(profile.level || 1));
-  let hp = cls.hp + (lv - 1) * 18 + Math.round((a?.hp || 0) * aMult);
+  let hp = cls.hp + (lv - 1) * 18 + Math.round((a?.hp || 0) * aMult) + Math.round((p?.hp || 0) * pMult);
   let sp = cls.sp + (lv - 1) * 6 + Math.round((w?.sp || 0) * wMult) + Math.round((a?.sp || 0) * aMult) + Math.round((b?.sp || 0) * bMult);
-  let atk = cls.atk + (lv - 1) * 3 + Math.round((w?.atk || 0) * wMult);
-  let def = cls.def + Math.floor((lv - 1) * 0.6) + Math.round((w?.def || 0) * wMult) + Math.round((a?.def || 0) * aMult) + Math.round((b?.def || 0) * bMult);
-  let speed = cls.speed + Math.round((b?.speed || 0) * bMult);
-  let crit = cls.critChance + (w?.crit || 0) + (a?.crit || 0) + (b?.crit || 0);
+  let atk = cls.atk + (lv - 1) * 3 + Math.round((w?.atk || 0) * wMult) + Math.round((p?.atk || 0) * pMult);
+  let def = cls.def + Math.floor((lv - 1) * 0.6) + Math.round((w?.def || 0) * wMult) + Math.round((a?.def || 0) * aMult) + Math.round((b?.def || 0) * bMult) + Math.round((p?.def || 0) * pMult);
+  let speed = cls.speed + Math.round((b?.speed || 0) * bMult) + (p?.speed || 0);
+  let crit = cls.critChance + (w?.crit || 0) + (a?.crit || 0) + (b?.crit || 0) + (p?.crit || 0);
   let atkRange = cls.atkRange + (w?.range || 0);
-  let hpRegen = b?.hpRegen || 0;
+  let hpRegen = (b?.hpRegen || 0) + (a?.hpRegen || 0);
   let spRegen = 3.8;
   let lifesteal = 0;
   let expMult = 1.0;
   let atkPct = 0;
   const affixes = { stun: 0, stealth: 0, poison: 0, chill: 0, burn: 0, critBurst: 0, reflect: 0, pierce: 0 };
 
-  for (const inst of [wInst, aInst, bInst]) {
+  for (const inst of [wInst, aInst, bInst, pInst]) {
     for (const af of inst?.affixes || []) {
       if (af.id === "atkPct") atkPct += af.val / 100;
       if (af.id === "crit") crit += af.val / 100;
@@ -362,8 +364,8 @@ function computeHeroStats() {
     affixes,
     atkLine: w?.line || "normal",
     defLine: a?.line || "normal",
-    atkElement: profile.weaponStone || "",
-    defElement: profile.armorStone || "",
+    atkElement: profile.weaponStone || w?.element || "",
+    defElement: profile.armorStone || a?.element || "",
     setLine,
     weapon: w,
     armor: a,
@@ -372,6 +374,7 @@ function computeHeroStats() {
     weaponLv: wLv,
     armorLv: aLv,
     bootsLv: bLv,
+    petLv: pLv,
   };
 }
 
@@ -1452,12 +1455,14 @@ function renderPrepHub() {
         const rate = UPGRADE_RATES[lv] ?? 0;
         const sellVal = getSalvageValue(g, lv);
         const affixTxt = (inst.affixes || []).map(formatAffix).filter(Boolean).join(" · ");
+        const elObj = g.element ? ELEMENTS[g.element] : null;
         const statTxt = [
           g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : "",
           g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : "",
           g.def ? `DEF+${Math.round(g.def * getUpgradeMult(lv))}` : "",
           g.sp ? `SP+${Math.round(g.sp * getUpgradeMult(lv))}` : "",
           g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : "",
+          g.power ? `สกิล+${Math.round(g.power * getUpgradeMult(lv))}` : "",
           g.crit ? `CRIT+${Math.round(g.crit * 100)}%` : "",
           g.desc || "",
         ].filter(Boolean).join(" · ");
@@ -1466,7 +1471,8 @@ function renderPrepHub() {
           <div style="min-width:0;">
             <div style="font-size:12px;font-weight:900;color:${tc.text};">
               ${esc(g.name)} ${lv > 0 ? `<span style="color:#fde047;">+${lv}</span>` : ""}
-              <span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>
+              ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
+              ${g.isSpirit ? `<span style="font-size:9.5px;color:#facc15;">🐾เพื่อนผู้พิทักษ์</span>` : g.bossOnly ? `<span style="font-size:9.5px;color:#f97316;">👑ตำนานล่าบอส</span>` : ""}
             </div>
             <div style="font-size:10.5px;color:#cbd5e1;">${statTxt}</div>
             ${affixTxt ? `<div style="font-size:10px;color:#7dd3fc;font-weight:800;">✦ ${esc(affixTxt)}</div>` : ""}
@@ -1486,10 +1492,11 @@ function renderPrepHub() {
     // SHOP TAB
     let shopRows = "";
     if (shopSub === "gear") {
-      const list = GEAR_CATALOG.filter((g) => g.slot !== "pet" && (g.slot !== "weapon" || g.cls === profile.heroClass))
+      const shopBuyList = GEAR_CATALOG.filter((g) => !g.bossOnly && g.slot !== "pet" && (g.slot !== "weapon" || g.cls === profile.heroClass))
         .sort((a, b) => a.line.localeCompare(b.line) || a.tier - b.tier);
+      const bossOnlyList = GEAR_CATALOG.filter((g) => g.bossOnly && g.slot !== "pet");
       const lineCount = { normal: 0, cyber: 0, magic: 0 };
-      shopRows = list.map((g) => {
+      const normalRows = shopBuyList.map((g) => {
         const idxInLine = lineCount[g.line] || 0;
         lineCount[g.line] = idxInLine + 1;
         const isV2 = idxInLine >= 5;
@@ -1507,6 +1514,22 @@ function renderPrepHub() {
             : `<button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>`}
         </div>`;
       }).join("");
+      const bossHeader = `<div style="margin:10px 0 6px;padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(234,88,12,0.28),rgba(250,204,21,0.16));border:1px solid #f59e0b;font-size:11.5px;font-weight:900;color:#fde047;">👑 อุปกรณ์ตำนานสายธาตุ (ดรอปเฉพาะโหมดล่าบอส Lv.10+ เท่านั้น — ซื้อไม่ได้)</div>`;
+      const bossRows = bossOnlyList.map((g) => {
+        const tc = TIER_COLORS[4];
+        const elObj = ELEMENTS[g.element] || ELEMENTS[""];
+        const innTxt = (g.innateAffixes || []).map(formatAffix).filter(Boolean).join(" · ");
+        return `<div class="aa-gear-row" style="border-color:${elObj.color || tc.border};background:rgba(15,23,42,0.78);">
+          <img src="${esc(g.img)}" alt="">
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:900;color:${tc.text};">${esc(g.name)} <span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span></div>
+            <div style="font-size:10px;color:#cbd5e1;">${g.atk ? `ATK+${g.atk} ` : ""}${g.hp ? `HP+${g.hp} ` : ""}${g.def ? `DEF+${g.def} ` : ""}${g.sp ? `SP+${g.sp} ` : ""}${g.speed ? `SPD+${g.speed} ` : ""}${g.crit ? `CRIT+${Math.round(g.crit * 100)}%` : ""}</div>
+            ${innTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(innTxt)}</div>` : ""}
+          </div>
+          <span class="aa-v2-badge" style="background:linear-gradient(180deg,#b45309,#7c2d12);border-color:#facc15;color:#fef08a;white-space:nowrap;">👑 ล่าบอสเท่านั้น</span>
+        </div>`;
+      }).join("");
+      shopRows = normalRows + bossHeader + bossRows;
     } else if (shopSub === "stones") {
       shopRows = STONE_CATALOG.filter((s) => s.element).map((s) => {
         const owned = profile.ownedStones.includes(s.element);
@@ -1520,7 +1543,7 @@ function renderPrepHub() {
         </div>`;
       }).join("");
     } else if (shopSub === "pets") {
-      shopRows = GEAR_CATALOG.filter((g) => g.slot === "pet").map((g) => {
+      const normalPets = GEAR_CATALOG.filter((g) => g.slot === "pet" && !g.bossOnly).map((g) => {
         const owned = Object.hasOwn(profile.ownedGear, g.id);
         const ln = LINES[g.line] || LINES.normal;
         return `<div class="aa-gear-row">
@@ -1532,6 +1555,21 @@ function renderPrepHub() {
           <button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>
         </div>`;
       }).join("");
+      const spiritHeader = `<div style="margin:10px 0 6px;padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(124,58,237,0.32),rgba(250,204,21,0.16));border:1px solid #c084fc;font-size:11.5px;font-weight:900;color:#fde047;">🐾 เพื่อนผู้พิทักษ์ / สัตว์วิญญาณธาตุ (ดรอปเฉพาะล่าบอส Lv.10+ · ตีบวกได้ในกระเป๋านักเรียน!)</div>`;
+      const spiritPets = GEAR_CATALOG.filter((g) => g.slot === "pet" && g.bossOnly).map((g) => {
+        const elObj = ELEMENTS[g.element] || ELEMENTS[""];
+        const innTxt = (g.innateAffixes || []).map(formatAffix).filter(Boolean).join(" · ");
+        return `<div class="aa-gear-row" style="border-color:${elObj.color || "#facc15"};background:rgba(15,23,42,0.78);">
+          <img src="${esc(g.img)}" alt="">
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:900;color:#fde047;">${esc(g.name)} <span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span></div>
+            <div style="font-size:10px;color:#cbd5e1;">ATK+${g.atk} DEF+${g.def} HP+${g.hp} สกิล+${g.power} · ${esc(g.desc)}</div>
+            ${innTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(innTxt)}</div>` : ""}
+          </div>
+          <span class="aa-v2-badge" style="background:linear-gradient(180deg,#b45309,#7c2d12);border-color:#facc15;color:#fef08a;white-space:nowrap;">👑 ล่าบอสเท่านั้น</span>
+        </div>`;
+      }).join("");
+      shopRows = normalPets + spiritHeader + spiritPets;
     } else if (shopSub === "guardian") {
       const gLv = profile.guardianLevel || 1;
       shopRows = ITEM_CATALOG.filter((it) => it.cat === "guardian").map((it) => {
@@ -1573,7 +1611,7 @@ function renderPrepHub() {
         `).join("")}
       </div>
       ${shopRows}
-      <div style="text-align:center;color:#94a3b8;font-size:10.5px;margin-top:6px;">💡 ของระดับตำนาน (T4 สาย Cyber/Magic) ดรอปพิเศษจากโหมด 👑 ล่าบอส!</div>
+      <div style="text-align:center;color:#94a3b8;font-size:10.5px;margin-top:6px;">💡 อุปกรณ์ตำนานสายธาตุ & เพื่อนผู้พิทักษ์ ดรอปเฉพาะโหมด 👑 ล่าบอส Lv.10 ขึ้นไปเท่านั้น!</div>
     `;
   }
 
@@ -1626,7 +1664,7 @@ function renderPrepHub() {
           <section class="aa-prep-right" data-ui-win="shop">
             <div class="aa-prep-tabs">
               <button type="button" class="aa-prep-tab ${prepTab === "hero" ? "active" : ""}" data-ptab="hero">👤 ฮีโร่ & ผู้พิทักษ์</button>
-              <button type="button" class="aa-prep-tab ${prepTab === "gear" ? "active" : ""}" data-ptab="gear">⚔️ สวมใส่ & ตีบวก${showDot ? `<span class="aa-dot-badge"></span>` : ""}</button>
+              <button type="button" class="aa-prep-tab ${prepTab === "gear" ? "active" : ""}" data-ptab="gear">🎒 กระเป๋านักเรียน${showDot ? `<span class="aa-dot-badge"></span>` : ""}</button>
               <button type="button" class="aa-prep-tab ${prepTab === "shop" ? "active" : ""}" data-ptab="shop">🏪 สหกรณ์</button>
             </div>
             <div class="aa-prep-body">${bodyHtml}</div>
@@ -1804,7 +1842,9 @@ function renderPrepHub() {
   root.querySelectorAll("[data-buy-gear]").forEach((b) => {
     b.onclick = () => {
       const g = getGearById(b.dataset.buyGear);
-      if (!g || profile.coins < g.price) return;
+      if (!g) return;
+      if (g.bossOnly) { showToast("👑 ชิ้นนี้ดรอปเฉพาะโหมดล่าบอส Lv.10+ เท่านั้น!"); return; }
+      if (profile.coins < g.price) return;
       profile.coins -= g.price;
       const inst = createGearInstance(g.id, true);
       if (inst) {
@@ -2095,6 +2135,7 @@ function startArena(mode) {
       name: hStats.pet.name,
       lv: getEquippedInst("pet")?.lv || 0,
       atkCd: 0.9,
+      spiritCd: 3.0,
       atkAnim: 0,
       skillAnim: 0,
       moving: false,
@@ -2187,6 +2228,9 @@ function startArena(mode) {
   ];
   if (battle.petUnit && hStats.pet?.sheet) {
     deferredTasks.unshift(() => loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; }));
+  }
+  if (hStats.pet?.spiritFx) {
+    deferredTasks.unshift(() => loadPowerStrip4x1(hStats.pet.spiritFx, 4).then((ps) => { if (battle) battle.petSpiritStrip = ps; }));
   }
   if (guardian.powerFx) deferredTasks.push(() => loadPowerStrip4x1(guardian.powerFx).then((ps) => { if (battle) battle.guardianPowerStrip = ps; }));
   for (const eTpl of ENEMY_ROSTER) {
@@ -2484,24 +2528,37 @@ function startArena(mode) {
       const bosses = ENEMY_ROSTER.filter((e) => e.role === "boss" && !e.isLastBoss && !e.milestoneBoss);
       const subBossPool = ENEMY_ROSTER.filter((e) => (e.role === "boss" || e.role === "miniboss") && !e.isLastBoss && !e.milestoneBoss);
       const mainBoss = specialBoss || bosses[(bLvl - 1) % bosses.length];
-      const bossCount = bLvl >= 10 ? 4 : bLvl >= 6 ? 3 : bLvl >= 3 ? 2 : 1;
-      const hpSc = 1 + (bLvl - 1) * 0.34;
-      const atkSc = 1 + (bLvl - 1) * 0.17;
-      // Spawn BOSSES ONLY (zero normal mobs!) — scaling in count, strength, random element & random line!
+      // Endless Boss Hunt: starts at 5 bosses (Lv.1) and scales +1 per level up to 20 bosses!
+      const bossCount = Math.min(20, 5 + (bLvl - 1));
+      const hpSc = (1 + (bLvl - 1) * 0.25) * 0.56;
+      const atkSc = 1 + (bLvl - 1) * 0.14;
+      // Guarantee all 3 combat ranges (Melee + Mid-range + Long-range) in EVERY Boss Hunt wave!
+      const rangeCycle = ["melee", "aoe", "ranged", "charger", "ranged"];
+      const applyBossRange = (enemyObj, arch) => {
+        enemyObj.archetype = arch;
+        if (arch === "melee") enemyObj.range = 98;
+        else if (arch === "ranged") enemyObj.range = 375;
+        else enemyObj.range = 240;
+      };
       const bx0 = Math.max(WALK_LEFT + 80, Math.min(WALK_RIGHT - 80, hero.x + 420));
-      spawnEnemy(mainBoss, hpSc, atkSc, bx0, hero.y, "boss");
+      const firstBoss = spawnEnemy(mainBoss, hpSc * 1.15, atkSc, bx0, hero.y, "boss");
+      applyBossRange(firstBoss, rangeCycle[0]);
       for (let i = 1; i < bossCount; i++) {
-        const extraTpl = subBossPool[Math.floor(Math.random() * subBossPool.length)];
-        const ang = ((i % 2 === 1 ? 1 : -1) * (0.45 + i * 0.28));
-        const ex = Math.max(WALK_LEFT + 80, Math.min(WALK_RIGHT - 80, hero.x + Math.cos(ang) * 440));
-        const ey = Math.max(WALK_TOP + 60, Math.min(WALK_BOTTOM - 60, hero.y + Math.sin(ang) * 240));
-        spawnEnemy(extraTpl, hpSc * 0.85, atkSc * 0.92, ex, ey, "boss");
+        const extraTpl = subBossPool[(bLvl + i) % subBossPool.length];
+        const ring = Math.floor((i - 1) / 6);
+        const ang = ((i % 2 === 1 ? 1 : -1) * (0.36 + (i % 6) * 0.24));
+        const dist = 390 + ring * 130 + (i % 3) * 45;
+        const ex = Math.max(WALK_LEFT + 80, Math.min(WALK_RIGHT - 80, hero.x + Math.cos(ang) * dist));
+        const ey = Math.max(WALK_TOP + 60, Math.min(WALK_BOTTOM - 60, hero.y + Math.sin(ang) * 260));
+        const subB = spawnEnemy(extraTpl, hpSc * 0.84, atkSc * 0.9, ex, ey, "boss");
+        applyBossRange(subB, rangeCycle[i % rangeCycle.length]);
       }
       triggerBossAlert();
+      const dropHint = bLvl >= 10 ? " · 👑 ปลดล็อกดรอปตำนานธาตุ!" : "";
       showBanner(
         mainBoss.isLastBoss
-          ? `👑 ล่าบอส Lv.${bLvl} · ครูเดียวเดอะลาสบอสมาแล้ว !!!`
-          : `👑 ล่าบอส Lv.${bLvl} · ${mainBoss.name}${bossCount > 1 ? ` (+บอสอีก ${bossCount - 1} ตัว!)` : ""}`,
+          ? `👑 ล่าบอส Lv.${bLvl} · ครูเดียวเดอะลาสบอส + ${bossCount - 1} บอส!${dropHint}`
+          : `👑 ล่าบอส Lv.${bLvl} · ${bossCount} บอส (ใกล้/กลาง/ไกล)!${dropHint}`,
         true
       );
       if (wavePill) { wavePill.textContent = `👑 ล่าบอส Lv.${bLvl} (${bossCount} บอส)`; wavePill.classList.add("boss"); }
@@ -2923,28 +2980,67 @@ function startArena(mode) {
     showBanner(`🛡️ ${guardian.name} Lv.${gLv}: ${guardian.skill}!`, false);
   };
 
-  const triggerPet = () => {
+  const triggerPet = (isAutoSpirit = false) => {
     const pet = hStats.pet;
-    if (!battle?.running || !pet || hero.petCd > 0 || hero.hp <= 0) return;
-    hero.petCd = pet.cd || 9;
-    battle.petFx = { x: hero.x + hero.facing * 44, y: hero.y - 16, life: 1.1, img: loadSimpleImg(pet.img) };
+    if (!battle?.running || !pet || hero.hp <= 0) return;
+    if (!isAutoSpirit && hero.petCd > 0) return;
+    if (!isAutoSpirit) hero.petCd = pet.cd || 9;
+    const pu = battle.petUnit;
+    const pLv = hStats.petLv || 0;
+    const pMult = getUpgradeMult(pLv);
+    if (pu) { pu.skillAnim = 0.72; pu.state = "skill"; }
+    // Spirit Companion ("เพื่อนผู้พิทักษ์") attacks in a half-Guardian radius circle with elemental 4x1 vortex FX!
+    const spiritR = Math.round((guardian?.radius || 200) * 0.5);
+    const fxX = pu ? pu.x : hero.x + hero.facing * 48;
+    const fxY = pu ? pu.y : hero.y - 12;
+    battle.petFx = {
+      x: fxX,
+      y: fxY,
+      life: 1.15,
+      maxLife: 1.15,
+      r: spiritR,
+      img: loadSimpleImg(pet.img),
+      spiritStrip: battle.petSpiritStrip || null,
+      isSpirit: Boolean(pet.isSpirit),
+      element: pet.element || "",
+    };
     if (pet.healPct) {
-      const h = Math.round(hero.maxHp * pet.healPct);
+      const h = Math.round(hero.maxHp * pet.healPct * (isAutoSpirit ? 0.5 : 1));
       hero.hp = Math.min(hero.maxHp, hero.hp + h);
       addPopup(hero.x, hero.y - 94, `🐾 +${h} HP`, "#4ade80", 17);
+      if (pet.isSpirit && pet.element === "light") {
+        hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0;
+      }
     }
     if (pet.spRestore) {
-      hero.sp = Math.min(hero.maxSp, hero.sp + pet.spRestore);
-      addPopup(hero.x, hero.y - 110, `🐾 +${pet.spRestore} SP`, "#38bdf8", 16);
+      const spAdd = Math.round(pet.spRestore * (isAutoSpirit ? 0.5 : 1));
+      hero.sp = Math.min(hero.maxSp, hero.sp + spAdd);
+      addPopup(hero.x, hero.y - 110, `🐾 +${spAdd} SP`, "#38bdf8", 16);
     }
-    if (pet.defBuff) hero.defBuffTimer = 6.0;
+    if (pet.defBuff) hero.defBuffTimer = Math.max(hero.defBuffTimer || 0, 6.0);
     if (pet.power > 0) {
-      const range = pet.mode === "aoe" ? 210 : 300;
-      const targets = pet.mode === "aoe"
-        ? battle.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - hero.x, e.y - hero.y) <= range)
+      const range = pet.isSpirit ? spiritR : (pet.mode === "aoe" ? 210 : 300);
+      const cx = pet.isSpirit ? fxX : hero.x;
+      const cy = pet.isSpirit ? fxY : hero.y;
+      const targets = (pet.isSpirit || pet.mode === "aoe")
+        ? battle.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - cx, e.y - cy) <= range + 32)
         : [findNearestEnemy(hero.x, hero.y, range)].filter(Boolean);
+      const baseDmg = Math.round((pet.power * pMult + hero.atk * (pet.isSpirit ? 0.85 : 0.65)) * (isAutoSpirit ? 0.72 : 1));
+      let totalDealt = 0;
       for (const t of targets) {
-        hurtEnemy(t, pet.power + hero.atk * 0.65, hero.atkElement, pet.line || hero.atkLine, false, 10, 0);
+        hurtEnemy(t, baseDmg, pet.element || hero.atkElement, pet.line || hero.atkLine, Boolean(pet.isSpirit), (t.x >= cx ? 1 : -1) * 16, 0);
+        totalDealt += baseDmg;
+        if (pet.isSpirit) {
+          if (pet.spiritStatus === "burn") { t.burnTimer = Math.max(t.burnTimer || 0, 4.0); t.burnDps = Math.max(t.burnDps || 0, Math.round(14 * pMult)); }
+          if (pet.spiritStatus === "poison") { t.poisonTimer = Math.max(t.poisonTimer || 0, 4.5); t.poisonDps = Math.max(t.poisonDps || 0, Math.round(14 * pMult)); }
+          if (pet.spiritStatus === "chill") { t.chillTimer = Math.max(t.chillTimer || 0, 3.8); }
+          if (pet.spiritStatus === "stun") { t.stunTimer = Math.max(t.stunTimer || 0, 1.3); }
+        }
+      }
+      if (pet.isSpirit && totalDealt > 0 && (pet.element === "dark" || pet.element === "light")) {
+        const lsHeal = Math.max(6, Math.round(totalDealt * 0.08));
+        hero.hp = Math.min(hero.maxHp, hero.hp + lsHeal);
+        addPopup(hero.x, hero.y - 124, `🩸 +${lsHeal}`, "#f472b6", 15);
       }
     }
   };
@@ -3574,6 +3670,7 @@ function startArena(mode) {
       if (pu) {
         pu.animT += dt;
         pu.atkCd = Math.max(0, pu.atkCd - dt);
+        pu.spiritCd = Math.max(0, (pu.spiritCd || 0) - dt);
         pu.atkAnim = Math.max(0, pu.atkAnim - dt);
         pu.skillAnim = Math.max(0, (pu.skillAnim || 0) - dt);
         pu.hurtTimer = Math.max(0, pu.hurtTimer - dt);
@@ -3605,12 +3702,17 @@ function startArena(mode) {
             }
             if (pTarget && Math.hypot(pTarget.x - pu.x, pTarget.y - pu.y) < 58 && pu.atkCd <= 0) {
               pu.atkCd = 1.2;
-              pu.atkAnim = 0.34;
               pu.facing = pTarget.x >= pu.x ? 1 : -1;
-              const petMult = 0.25 * getUpgradeMult(pu.lv); // 25% at +0, 50% at +10!
-              const petDmg = Math.max(4, Math.round(hero.atk * petMult));
-              battle.slashFx.push({ x: pTarget.x, y: pTarget.y - 26, r: 24, color: "#fde047", life: 0.16, maxLife: 0.16 });
-              hurtEnemy(pTarget, petDmg, hero.atkElement, hero.atkLine, false, pu.facing * 10, 0);
+              if (hStats.pet?.isSpirit && pu.spiritCd <= 0) {
+                pu.spiritCd = 6.5;
+                triggerPet(true);
+              } else {
+                pu.atkAnim = 0.34;
+                const petMult = 0.25 * getUpgradeMult(pu.lv); // 25% at +0, 50% at +10!
+                const petDmg = Math.max(4, Math.round(hero.atk * petMult));
+                battle.slashFx.push({ x: pTarget.x, y: pTarget.y - 26, r: 24, color: "#fde047", el: hStats.pet?.element || hero.atkElement, facing: pu.facing, life: 0.16, maxLife: 0.16 });
+                hurtEnemy(pTarget, petDmg, hStats.pet?.element || hero.atkElement, hStats.pet?.line || hero.atkLine, false, pu.facing * 10, 0);
+              }
             }
             pu.state = pu.skillAnim > 0 ? "skill" : pu.atkAnim > 0 ? "attack" : pu.moving ? (pd > 160 ? "run" : "walk") : "idle";
           }
@@ -4387,8 +4489,29 @@ function startArena(mode) {
       }
       ctx.restore();
     }
-    if (battle.petFx?.img?.complete) {
-      ctx.drawImage(battle.petFx.img, battle.petFx.x - 28, battle.petFx.y - 52, 56, 56);
+    if (battle.petFx) {
+      const pf = battle.petFx;
+      const prog = Math.min(0.999, Math.max(0, 1 - pf.life / Math.max(0.1, pf.maxLife || 1.1)));
+      const fade = Math.min(1, pf.life / 0.35);
+      ctx.save();
+      // Spirit Companion elemental 4x1 vortex FX (half Guardian Teacher radius!)
+      if (pf.spiritStrip?.frames?.length) {
+        const sf = pf.spiritStrip.frames[Math.floor(prog * pf.spiritStrip.frames.length)];
+        const diam = (pf.r || 100) * (2.25 + prog * 0.45);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = fade * 0.92;
+        ctx.drawImage(sf, pf.x - diam / 2, pf.y - diam * 0.56, diam, diam);
+        ctx.restore();
+      }
+      if (pf.img?.complete && pf.img.naturalWidth > 0) {
+        const popScale = pf.isSpirit ? (0.9 + Math.sin(Math.min(1, prog * 2.2) * Math.PI * 0.5) * 0.42) : 1.0;
+        const sz = Math.round((pf.isSpirit ? 76 : 56) * popScale);
+        const floatY = pf.isSpirit ? -26 - prog * 18 : -24;
+        ctx.globalAlpha = fade;
+        ctx.drawImage(pf.img, pf.x - sz / 2, pf.y + floatY - sz / 2, sz, sz);
+      }
+      ctx.restore();
     }
 
     // Real-image Melee Slash / Elemental Attack FX (capped & viewport-culled for zero GPU flicker!)

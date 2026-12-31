@@ -89,11 +89,20 @@ export function formatAffix(a) {
 export function createGearInstance(baseId, withAffixes = true) {
   const g = getGearById(baseId);
   if (!g) return null;
+  const innate = Array.isArray(g.innateAffixes) ? g.innateAffixes.map((a) => ({ id: a.id, val: a.val })) : [];
+  let rolled = [];
+  if (withAffixes && g.slot !== "pet") {
+    rolled = rollAffixes(g.tier);
+    if (innate.length) {
+      const innateIds = new Set(innate.map((a) => a.id));
+      rolled = rolled.filter((a) => !innateIds.has(a.id)).slice(0, 1);
+    }
+  }
   return {
     uid: "g_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3),
     id: g.id,
     lv: 0,
-    affixes: withAffixes && g.slot !== "pet" ? rollAffixes(g.tier) : [],
+    affixes: [...innate, ...rolled],
   };
 }
 
@@ -371,6 +380,175 @@ export const GEAR_CATALOG = [
 ];
 
 /**
+ * Boss-Only Legendary Elemental Gear & Spirit Companions ("เพื่อนผู้พิทักษ์")
+ * 6 Elements x 4 Slots (Weapon, Armor, Boots, Spirit Pet) x 6 Variants = 144 Legendary Items.
+ * Strictly stronger than all shop gear; ONLY drops in Boss Hunt Lv.10+ (shown in shop as unbuyable preview).
+ */
+const BOSS_ELEM_DEFS = [
+  {
+    elem: "fire", line: "magic", label: "อัคคี",
+    weapons: ["ดาบเพลิงสุริยัน", "ดาบปีกฟีนิกซ์", "คาตานะเปลวอัคคี", "ดาบใหญ่ลาวาเดือด", "ดาบคู่มังกรเพลิง", "ดาบตะวันแผดเผา"],
+    armors: ["เกราะอัศวินอัคคี", "เกราะปีกฟีนิกซ์", "เกราะซามูไรเพลิง", "เกราะศิลาลาวา", "เกราะเกล็ดมังกรไฟ", "เกราะสุริยเทพ"],
+    boots: ["บูทอัศวินเพลิง", "บูทปีกฟีนิกซ์", "รองเท้านินจาไฟ", "บูทเกราะลาวา", "บูทกรงเล็บมังกรไฟ", "บูทแสงสุริยัน"],
+    pets: ["ลูกมังกรเพลิง", "นกฟีนิกซ์น้อย", "ซาลาแมนเดอร์ไฟ", "จิ้งจอกเก้าหางไฟ", "หมาป่าลาวา", "สิงโตเพลิงสุริยะ"],
+    wAffix: [{ id: "burn", val: 14 }, { id: "critBurst", val: 22 }],
+    aAffix: [{ id: "reflect", val: 14 }, { id: "burn", val: 10 }],
+    bAffix: [{ id: "critBurst", val: 18 }, { id: "stealth", val: 2 }],
+    pAffix: [{ id: "burn", val: 16 }, { id: "critBurst", val: 20 }],
+    pSpecial: { mode: "aoe", status: "burn", crit: 0.08, desc: "วิญญาณอัคคี: เผาไหม้ + คริระเบิด วงกว้าง" },
+  },
+  {
+    elem: "earth", line: "normal", label: "ปฐพี",
+    weapons: ["ดาบทองปฐพี", "ดาบเถาวัลย์พฤกษา", "คาตานะใบหยก", "ดาบใหญ่ศิลาแกร่ง", "ดาบหินโบราณ", "ดาบคริสตัลอำพัน"],
+    armors: ["เกราะอัศวินปฐพี", "เกราะพฤกษาศักดิ์สิทธิ์", "เกราะซามูไรดินเผา", "เกราะภูผาลาวาหิน", "เกราะเกล็ดศิลา", "เกราะอำพันทองคำ"],
+    boots: ["บูทอัศวินปฐพี", "บูทเถาวัลย์ป่า", "รองเท้าซามูไรดิน", "บูทเกราะภูผา", "บูทหนังศิลา", "บูทคริสตัลอำพัน"],
+    pets: ["เต่าคริสตัลศิลา", "ตัวลิ่นเกราะดิน", "แรดศิลาทอง", "หมีภูผามอส", "หมูป่าหิน", "กวางเขากิ่งไม้"],
+    wAffix: [{ id: "stun", val: 18 }, { id: "pierce", val: 16 }],
+    aAffix: [{ id: "reflect", val: 20 }, { id: "stun", val: 12 }],
+    bAffix: [{ id: "reflect", val: 14 }, { id: "spRegen", val: 3 }],
+    pAffix: [{ id: "stun", val: 18 }, { id: "reflect", val: 16 }],
+    pSpecial: { mode: "shield", status: "stun", defBuff: 14, desc: "วิญญาณปฐพี: สตั้น + เพิ่มเกราะ + สะท้อนดาเมจ" },
+  },
+  {
+    elem: "water", line: "magic", label: "วารี",
+    weapons: ["ดาบสายน้ำวน", "ดาบปะการังสมุทร", "คาตานะเกลียวคลื่น", "ดาบใหญ่น้ำแข็งลึก", "ตรีศูลมังกรสมุทร", "ดาบผลึกธารา"],
+    armors: ["เกราะอัศวินวารี", "เกราะปะการังสวรรค์", "เกราะซามูไรสมุทร", "เกราะห้วงทะเลลึก", "เกราะเกล็ดเงือก", "เกราะผลึกวารี"],
+    boots: ["บูทอัศวินวารี", "บูทปีกสมุทร", "รองเท้านินจาคลื่น", "บูทห้วงทะเลลึก", "บูทเกล็ดมังกรน้ำ", "บูทผลึกธารา"],
+    pets: ["โลมาคลื่นสมุทร", "ราชาหมึกยักษ์น้อย", "แอกโซลอเติลวารี", "ม้าน้ำทะเลลึก", "แมวน้ำหิมะ", "นากน้อยไข่มุก"],
+    wAffix: [{ id: "chill", val: 35 }, { id: "spRegen", val: 4 }],
+    aAffix: [{ id: "chill", val: 28 }, { id: "spRegen", val: 4 }],
+    bAffix: [{ id: "chill", val: 25 }, { id: "spRegen", val: 5 }],
+    pAffix: [{ id: "chill", val: 35 }, { id: "spRegen", val: 4 }],
+    pSpecial: { mode: "sp", status: "chill", spRestore: 40, desc: "วิญญาณวารี: แช่แข็งสโลว์ศัตรู + ฟื้น SP 40" },
+  },
+  {
+    elem: "wind", line: "cyber", label: "วายุ",
+    weapons: ["ดาบสายลมกรด", "ดาบปีกวายุ", "คาตานะมรกต", "ดาบใหญ่พายุหยก", "ดาบคู่กรงเล็บลม", "ดาบปีกทองเวหา"],
+    armors: ["เกราะอัศวินวายุ", "เกราะปีกมรกต", "เกราะซามูไรพายุ", "เกราะคริสตัลวายุ", "เกราะเกล็ดมังกรลม", "เกราะเทพเวหา"],
+    boots: ["บูทอัศวินวายุ", "บูทปีกสายลม", "รองเท้านินจาวายุ", "บูทหยกวายุ", "บูทกรงเล็บพายุ", "บูทปีกทองเวหา"],
+    pets: ["กริฟฟินวายุ", "กระต่ายสายลม", "เหยี่ยวพายุหยก", "กระรอกบินเวหา", "ผีเสื้อมรกต", "เปกาซัสลมกรด"],
+    wAffix: [{ id: "pierce", val: 24 }, { id: "critBurst", val: 22 }],
+    aAffix: [{ id: "stealth", val: 2 }, { id: "spRegen", val: 3 }],
+    bAffix: [{ id: "stealth", val: 2 }, { id: "pierce", val: 18 }],
+    pAffix: [{ id: "pierce", val: 22 }, { id: "critBurst", val: 18 }],
+    pSpecial: { mode: "aoe", status: "pierce", speed: 28, crit: 0.08, desc: "วิญญาณวายุ: เจาะเกราะ + เร่งความเร็ว + คริสูง" },
+  },
+  {
+    elem: "light", line: "magic", label: "แสงศักดิ์สิทธิ์",
+    weapons: ["ดาบแสงอรุณ", "ดาบปีกเทวทูต", "คาตานะแสงจันทร์", "ดาบใหญ่วงแหวนเทพ", "ดาบคู่แสงสวรรค์", "ดาบสุริยะศักดิ์สิทธิ์"],
+    armors: ["เกราะอัศวินแสงทอง", "เกราะปีกเทวทูต", "เกราะซามูไรแสงขาว", "เกราะจักรพรรดิแสง", "เกราะเกล็ดทูตสวรรค์", "เกราะวงแหวนเทพ"],
+    boots: ["บูทอัศวินแสงทอง", "บูทปีกเทวทูต", "รองเท้าแสงสวรรค์", "บูทนักบุญทองคำ", "บูทแสงอรุณ", "บูทวงแหวนเทพ"],
+    pets: ["ยูนิคอร์นแสงทอง", "หงส์สวรรค์", "แกะน้อยศักดิ์สิทธิ์", "นกฮูกแสงตะวัน", "แมวเหมียวติดปีก", "ปลาคาร์ปทองอมตะ"],
+    wAffix: [{ id: "lifesteal", val: 7 }, { id: "critBurst", val: 20 }],
+    aAffix: [{ id: "lifesteal", val: 6 }, { id: "reflect", val: 14 }],
+    bAffix: [{ id: "spRegen", val: 5 }, { id: "lifesteal", val: 5 }],
+    pAffix: [{ id: "lifesteal", val: 8 }, { id: "spRegen", val: 4 }],
+    pSpecial: { mode: "heal", status: "heal", healPct: 0.28, spRestore: 25, desc: "วิญญาณแสง: ฮีล +28% + ดูดเลือด + ล้างสถานะ" },
+  },
+  {
+    elem: "dark", line: "magic", label: "รัตติกาล",
+    weapons: ["ดาบเงาทมิฬ", "ดาบปีกค้างคาว", "คาตานะเพลิงม่วง", "ดาบใหญ่ห้วงมิติ", "เคียวจันทร์เสี้ยวเงา", "ดาบสุริยุปราคา"],
+    armors: ["เกราะอัศวินเงา", "เกราะปีกอสูร", "เกราะซามูไรทมิฬ", "เกราะห้วงอเวจี", "เกราะเกล็ดมังกรเงา", "เกราะจักรพรรดิรัตติกาล"],
+    boots: ["บูทอัศวินเงา", "บูทปีกค้างคาว", "รองเท้านินจาเงา", "บูทห้วงอเวจี", "บูทกรงเล็บมังกรเงา", "บูทสุริยุปราคา"],
+    pets: ["ค้างคาวรัตติกาล", "แมงป่องพิษเงา", "อีกาวิญญาณ", "แมงมุมคริสตัลม่วง", "งูเห่าจันทรา", "มังกรน้อยทมิฬ"],
+    wAffix: [{ id: "lifesteal", val: 8 }, { id: "poison", val: 14 }],
+    aAffix: [{ id: "lifesteal", val: 6 }, { id: "poison", val: 10 }],
+    bAffix: [{ id: "stealth", val: 2 }, { id: "lifesteal", val: 5 }],
+    pAffix: [{ id: "poison", val: 16 }, { id: "lifesteal", val: 9 }],
+    pSpecial: { mode: "aoe", status: "poison", desc: "วิญญาณทมิฬ: ติดพิษรุนแรง + ดูดเลือด 9%" },
+  },
+];
+
+for (const cfg of BOSS_ELEM_DEFS) {
+  for (let i = 0; i < 6; i++) {
+    const idx = i + 1;
+    const step = i; // 0..5 progressive scaling strictly above shop T4!
+    // Row 0: Legendary Elemental Weapon (universal, any class)
+    GEAR_CATALOG.push({
+      id: `be_${cfg.elem}_w_${idx}`,
+      slot: "weapon",
+      line: cfg.line,
+      element: cfg.elem,
+      tier: 4,
+      bossOnly: true,
+      minBossLv: 10,
+      name: cfg.weapons[i],
+      atk: 56 + step * 3,
+      crit: Number((0.12 + step * 0.015).toFixed(3)),
+      sp: 24 + step * 4,
+      price: 1800 + step * 250,
+      innateAffixes: cfg.wAffix,
+      img: `./assets/drops/boss-elem/${cfg.elem}-w-${idx}.png`,
+    });
+    // Row 1: Legendary Elemental Armor
+    GEAR_CATALOG.push({
+      id: `be_${cfg.elem}_a_${idx}`,
+      slot: "armor",
+      line: cfg.line,
+      element: cfg.elem,
+      tier: 4,
+      bossOnly: true,
+      minBossLv: 10,
+      name: cfg.armors[i],
+      hp: 225 + step * 14,
+      def: 10 + step,
+      sp: 20 + step * 4,
+      hpRegen: cfg.elem === "light" || cfg.elem === "earth" ? 3 + Math.floor(step / 2) : 0,
+      price: 1700 + step * 240,
+      innateAffixes: cfg.aAffix,
+      img: `./assets/drops/boss-elem/${cfg.elem}-a-${idx}.png`,
+    });
+    // Row 2: Legendary Elemental Boots
+    GEAR_CATALOG.push({
+      id: `be_${cfg.elem}_b_${idx}`,
+      slot: "boots",
+      line: cfg.line,
+      element: cfg.elem,
+      tier: 4,
+      bossOnly: true,
+      minBossLv: 10,
+      name: cfg.boots[i],
+      speed: 72 + step * 4,
+      sp: 48 + step * 4,
+      def: 4 + Math.floor(step / 2),
+      crit: Number((0.06 + step * 0.01).toFixed(3)),
+      price: 1600 + step * 220,
+      innateAffixes: cfg.bAffix,
+      img: `./assets/drops/boss-elem/${cfg.elem}-b-${idx}.png`,
+    });
+    // Row 3: Legendary Elemental Spirit Companion ("เพื่อนผู้พิทักษ์") — upgradeable in กระเป๋านักเรียน!
+    GEAR_CATALOG.push({
+      id: `be_${cfg.elem}_p_${idx}`,
+      slot: "pet",
+      line: cfg.line,
+      element: cfg.elem,
+      tier: 4,
+      bossOnly: true,
+      isSpirit: true,
+      minBossLv: 10,
+      name: cfg.pets[i],
+      atk: 16 + step * 2,
+      def: 4 + Math.floor((step + 1) / 2),
+      hp: 60 + step * 12,
+      power: 108 + step * 7,
+      cd: 8,
+      mode: cfg.pSpecial.mode,
+      spiritStatus: cfg.pSpecial.status,
+      healPct: cfg.pSpecial.healPct || 0,
+      spRestore: cfg.pSpecial.spRestore || 0,
+      defBuff: cfg.pSpecial.defBuff || 0,
+      speed: cfg.pSpecial.speed || 0,
+      crit: cfg.pSpecial.crit || 0,
+      desc: cfg.pSpecial.desc,
+      price: 2000 + step * 280,
+      innateAffixes: cfg.pAffix,
+      spiritFx: `./assets/effects/spirit/spirit-fx-${cfg.elem}.jpg`,
+      img: `./assets/drops/boss-elem/${cfg.elem}-p-${idx}.png`,
+    });
+  }
+}
+
+/**
  * Element Stones — bought in Co-op and socketed onto weapon / armor!
  * Heroes and Guardians start element-less (Neutral) until stone is equipped.
  */
@@ -604,27 +782,34 @@ export function rollDrop(mode, wave, role = "mob") {
 
   let pool;
   if (mode === "boss") {
-    // Endless Boss Hunt: higher Boss Level => dramatically higher T3-T4 Cyber/Magic Legendary gear!
+    // Endless Boss Hunt:
+    // - Lv.1–9: standard non-bossOnly gear (T2–T3)
+    // - Lv.10+: unlocks Boss-Only Legendary Elemental Gear & Spirit Companions ("เพื่อนผู้พิทักษ์")!
     const bLvl = Math.max(1, Number(wave) || 1);
     const roll = Math.random();
-    let targetTier = 2;
-    if (bLvl >= 10) targetTier = roll < 0.95 ? 4 : 3;
-    else if (bLvl >= 6) targetTier = roll < 0.75 ? 4 : 3;
-    else if (bLvl >= 3) targetTier = roll < 0.45 ? 4 : 3;
-    else targetTier = isBoss ? (roll < 0.25 ? 4 : roll < 0.75 ? 3 : 2) : (roll < 0.5 ? 3 : 2);
-    const preferHighLine = bLvl >= 3 || isBoss;
-    pool = GEAR_CATALOG.filter((g) => (preferHighLine ? g.line !== "normal" : true) && g.tier === targetTier);
-    if (!pool.length) pool = GEAR_CATALOG.filter((g) => g.tier >= Math.min(3, targetTier));
+    if (bLvl >= 10) {
+      // Chance for Boss-Only Legendary Elemental drop scales from 65% at Lv.10 up to 90% at Lv.20+
+      const bossElemChance = Math.min(0.90, 0.65 + (bLvl - 10) * 0.025);
+      if (roll < bossElemChance) {
+        pool = GEAR_CATALOG.filter((g) => g.bossOnly);
+      } else {
+        pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier === 4 && g.line !== "normal");
+      }
+    } else {
+      const targetTier = bLvl >= 6 ? (roll < 0.72 ? 3 : 2) : (roll < 0.45 ? 3 : 2);
+      pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier === targetTier);
+    }
+    if (!pool.length) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier >= 2);
   } else if (mode === "coop") {
     const r = Math.random();
-    if (isBoss || r > 0.45) pool = GEAR_CATALOG.filter((g) => (g.line === "cyber" || g.line === "magic") && g.tier <= (wave >= 5 || isBoss ? 4 : 3));
-    else pool = GEAR_CATALOG.filter((g) => g.line === "normal" && g.tier <= 3);
+    if (isBoss || r > 0.45) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && (g.line === "cyber" || g.line === "magic") && g.tier <= (wave >= 5 || isBoss ? 4 : 3));
+    else pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line === "normal" && g.tier <= 3);
   } else {
     const r = Math.random();
-    if (isBoss && r > 0.3) pool = GEAR_CATALOG.filter((g) => g.line !== "normal" && g.tier >= 2 && g.tier <= (wave >= 6 ? 4 : 3));
-    else if (wave >= 4 && r > 0.65) pool = GEAR_CATALOG.filter((g) => g.line === "cyber" && g.tier <= 3);
-    else pool = GEAR_CATALOG.filter((g) => g.line === "normal" && g.tier <= (wave >= 3 ? 3 : 2));
+    if (isBoss && r > 0.3) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line !== "normal" && g.tier >= 2 && g.tier <= (wave >= 6 ? 4 : 3));
+    else if (wave >= 4 && r > 0.65) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line === "cyber" && g.tier <= 3);
+    else pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.line === "normal" && g.tier <= (wave >= 3 ? 3 : 2));
   }
-  if (!pool.length) pool = GEAR_CATALOG.filter((g) => g.tier <= 2);
+  if (!pool.length) pool = GEAR_CATALOG.filter((g) => !g.bossOnly && g.tier <= 2);
   return pool[Math.floor(Math.random() * pool.length)];
 }
