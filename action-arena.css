@@ -865,3 +865,76 @@ html, body {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Wave Transition Overlay (shown during spotlight iris close/hold) */
+.aa-stage-trans {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+.aa-stage-trans.show {
+  opacity: 1;
+}
+.aa-stage-trans-txt {
+  padding: 12px 30px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #fde047;
+  color: #fef08a;
+  font-size: clamp(18px, 3.6vh, 30px);
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.45);
+}
+
+/* Golden Compass Arrow pointing to Conqueror Flag */
+.aa-flag-arrow {
+  position: absolute;
+  z-index: 26;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: aaFlagPulse 1s ease-in-out infinite;
+}
+.aa-flag-arrow-dir {
+  font-size: clamp(22px, 4.2vh, 32px);
+  line-height: 1;
+  color: #fde047;
+  text-shadow: 0 0 12px rgba(250, 204, 21, 0.95), 0 2px 4px #000;
+  display: inline-block;
+}
+.aa-flag-arrow-dist {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid #fde047;
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+@keyframes aaFlagPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.3); }
+}
+
+/* Blind Status Icon Badge */
+.aa-status-blind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1.5px solid #94a3b8;
+  border-radius: 8px;
+  font-size: 16px;
+}
