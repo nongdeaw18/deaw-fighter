@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.19 Beta";
+const GAME_VER = "High School Fighter V.1.20 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -2069,7 +2069,7 @@ function startArena(mode) {
       chargeVy: 0,
       chargeTime: 0,
       beamChargeTimer: 0,
-      beamCd: tpl.isDeawBoss ? 5.5 : 999,
+      beamCd: tpl.isDeawBoss ? 5.5 : tpl.role === "boss" ? 11.0 : 999,
       beamSheetObj: null,
       deadTimer: 0,
       isPvp: false,
@@ -3126,23 +3126,25 @@ function startArena(mode) {
           e.facing = hero.x >= e.x ? 1 : -1;
           if (e.beamChargeTimer <= 0) {
             const isLast = Boolean(e.tpl?.isLastBoss);
+            const isDeaw = Boolean(e.tpl?.isDeawBoss);
             const bDir = e.facing >= 0 ? 1 : -1;
-            const bDur = isLast ? 1.55 : 1.15;
+            const bDur = isLast ? 1.55 : isDeaw ? 1.15 : 0.95;
             battle.bossBeams.push({
               owner: e,
               x: e.x + bDir * 36 * e.scale,
               y: e.y - 46 * e.scale,
               dir: bDir,
-              len: isLast ? 1200 : 920,
-              halfH: isLast ? 132 : 84,
+              len: isLast ? 1200 : isDeaw ? 920 : 760,
+              halfH: isLast ? 132 : isDeaw ? 84 : 68,
               life: bDur,
               maxLife: bDur,
               isLastBoss: isLast,
+              isDeawBoss: isDeaw,
               sheetObj: e.beamSheetObj || battle.fxChargeBeam || null,
               hitHero: false,
               dodgedHero: false,
             });
-            battle.shake = Math.max(battle.shake || 0, isLast ? 18 : 12);
+            battle.shake = Math.max(battle.shake || 0, isLast ? 18 : isDeaw ? 12 : 9);
           }
           continue;
         }
@@ -3243,15 +3245,19 @@ function startArena(mode) {
               pierce: 1, hitIds: new Set(), color: "#fb7185", life: 2.2, owner: e,
             });
           } else if (e.role === "boss" || e.role === "miniboss") {
-            // ครูเดียว Bosses periodically charge & fire a devastating straight beam!
-            if (e.tpl?.isDeawBoss && e.beamCd <= 0 && Math.abs(hero.y - e.y) < 220) {
-              e.beamCd = e.tpl.isLastBoss ? 8.5 : 10.5;
-              e.beamChargeTimer = e.tpl.isLastBoss ? 1.35 : 1.25;
-              e.state = "skill";
-              e.stateTimer = e.beamChargeTimer;
-              triggerBossAlert();
-              showBanner(`⚡ ${e.tpl.name} กำลังชาร์จพลัง! แดช/กระโดด/ใช้หลวงตาหลบ!`, true);
-              continue;
+            // ครูเดียว Bosses always charge & fire their elemental mega-beam; regular Bosses occasionally fire the rainbow beam!
+            if (e.role === "boss" && e.beamCd <= 0 && Math.abs(hero.y - e.y) < 220) {
+              if (e.tpl?.isDeawBoss || Math.random() < 0.45) {
+                e.beamCd = e.tpl?.isLastBoss ? 8.5 : e.tpl?.isDeawBoss ? 10.5 : 14.0;
+                e.beamChargeTimer = e.tpl?.isLastBoss ? 1.35 : 1.2;
+                e.state = "skill";
+                e.stateTimer = e.beamChargeTimer;
+                triggerBossAlert();
+                showBanner(`⚡ ${e.tpl.name} กำลังชาร์จลำแสง! แดช/กระโดด/ใช้หลวงตาหลบ!`, true);
+                continue;
+              } else {
+                e.beamCd = 4.5;
+              }
             }
             // Randomly pick between charge slam, radial energy burst, or AoE circle!
             const roll = Math.random();
@@ -3384,10 +3390,14 @@ function startArena(mode) {
                 const targetHp = Math.max(1, Math.round(hero.maxHp * 0.05));
                 hero.hp = prevHp > targetHp ? targetHp : 0;
                 battle.shake = 24;
-              } else {
+              } else if (bm.isDeawBoss) {
                 const heavyDmg = Math.round(hero.maxHp * 0.625);
                 hero.hp = Math.max(0, hero.hp - heavyDmg);
                 battle.shake = 18;
+              } else {
+                const bossBeamDmg = Math.round(hero.maxHp * 0.4);
+                hero.hp = Math.max(0, hero.hp - bossBeamDmg);
+                battle.shake = 13;
               }
               const taken = Math.max(1, prevHp - hero.hp);
               hero.invuln = 0.65;
