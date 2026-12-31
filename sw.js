@@ -1,7 +1,7 @@
 // High School Fighter — Cache-First Local Asset Storage Service Worker
 // Stores ./assets/** (sprites, stages, FX, icons) on the user's device for instant repeat loads (<1ms).
 // HTML/JS/CSS always stay network-first so version updates arrive immediately.
-const CACHE_NAME = "hsf-assets-v6";
+const CACHE_NAME = "hsf-assets-v7";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
