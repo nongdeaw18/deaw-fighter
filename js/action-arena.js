@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.31 Beta";
+const GAME_VER = "High School Fighter V.1.32 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2634,9 +2634,14 @@ function startArena(mode) {
     if (hero.invuln > 0 || hero.dashTime > 0 || hero.hp <= 0) return;
     const mu = computeMatchup(srcEl, srcLine, hero.defElement, hero.defLine);
     const defBonus = hero.defBuffTimer > 0 ? 10 : 0;
-    const dmg = Math.max(3, Math.round(rawDmg * mu.mult - (hero.def + defBonus)));
+    const totalDef = Math.max(0, hero.def + defBonus);
+    // Percentage-based armor mitigation so DEF reduces damage meaningfully without making mobs deal 3 dmg!
+    const defMult = 100 / (100 + totalDef * 3.2);
+    const minPct = attacker?.role === "boss" ? 0.13 : attacker?.role === "miniboss" ? 0.085 : 0.045;
+    const minFloor = Math.max(6, Math.round(hero.maxHp * minPct));
+    const dmg = Math.max(minFloor, Math.round(rawDmg * 1.45 * mu.mult * defMult));
     hero.hp = Math.max(0, hero.hp - dmg);
-    hero.invuln = 0.35;
+    hero.invuln = 0.22;
     hero.state = "hurt";
     hero.stateTimer = 0.24;
     hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x + kbX));
@@ -2705,8 +2710,8 @@ function startArena(mode) {
     while (profile.exp >= need) {
       profile.exp -= need;
       profile.level = (profile.level || 1) + 1;
-      hero.maxHp += 18; hero.hp = hero.maxHp;
-      hero.maxSp += 6; hero.sp = hero.maxSp;
+      hero.maxHp += 15; hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * 0.25));
+      hero.maxSp += 6; hero.sp = Math.min(hero.maxSp, hero.sp + Math.round(hero.maxSp * 0.4));
       hero.atk += 3;
       if (profile.level % 2 === 0) hero.def += 1;
       battle.slashFx.push({ x: hero.x, y: hero.y - 34, r: 120, color: "#fde047", life: 0.45, maxLife: 0.45 });
@@ -2716,8 +2721,8 @@ function startArena(mode) {
       need = getExpForNextLevel(profile.level);
     }
     battle.loots.push({ x: e.x, y: e.y, type: "coin", val: coins, life: 30 });
-    if (Math.random() < (e.role === "boss" ? 1 : 0.25)) {
-      battle.loots.push({ x: e.x + 18, y: e.y + 8, type: "hp", val: Math.round(hero.maxHp * 0.14), life: 30 });
+    if (Math.random() < (e.role === "boss" ? 1 : e.role === "miniboss" ? 0.65 : 0.14)) {
+      battle.loots.push({ x: e.x + 18, y: e.y + 8, type: "hp", val: Math.round(hero.maxHp * 0.18), life: 30 });
     }
     if (e.role === "boss" && (mode === "boss" || Math.random() < 0.7)) {
       battle.loots.push({ x: e.x - 20, y: e.y + 6, type: "ticket", val: 1, life: 30 });
@@ -2923,15 +2928,18 @@ function startArena(mode) {
     if (!battle?.running || hero.hp <= 0) return;
     if (hero.luangtaCd > 0) { showToast(`หลวงตามหาเดียว คูลดาวน์ ${hero.luangtaCd.toFixed(1)} วิ`); return; }
     playSfx("luangta");
-    hero.invuln = Math.max(hero.invuln, 3.5);
-    hero.luangtaCd = 25.0;
+    hero.invuln = Math.max(hero.invuln, 3.2);
+    hero.luangtaCd = 30.0;
     // Cleanse all negative status effects!
     hero.blindTimer = 0;
+    hero.poisonTimer = 0;
+    hero.burnTimer = 0;
+    hero.chillTimer = 0;
     if (battle.statusTimers) {
       for (const deb of ["stun", "poison", "chill", "burn", "blind"]) delete battle.statusTimers[deb];
       battle.lastStatusKey = "__force__";
     }
-    const heal = Math.round(hero.maxHp * 0.12);
+    const heal = Math.round(hero.maxHp * 0.10);
     hero.hp = Math.min(hero.maxHp, hero.hp + heal);
     battle.shake = Math.max(battle.shake || 0, 9);
     // Scatter/knock back ALL enemies radially away from the hero + brief awe stun!
@@ -3301,6 +3309,29 @@ function startArena(mode) {
       hero.atkBuffTimer = Math.max(0, hero.atkBuffTimer - dt);
       hero.defBuffTimer = Math.max(0, hero.defBuffTimer - dt);
       hero.blindTimer = Math.max(0, (hero.blindTimer || 0) - dt);
+      hero.chillTimer = Math.max(0, (hero.chillTimer || 0) - dt);
+      if (hero.poisonTimer > 0 && hero.hp > 0) {
+        hero.poisonTimer -= dt;
+        hero.poisonTick = (hero.poisonTick || 0) + dt;
+        if (hero.poisonTick >= 1.0) {
+          hero.poisonTick = 0;
+          const pd = Math.max(4, Math.round(hero.poisonDps || 6));
+          hero.hp = Math.max(0, hero.hp - pd);
+          addPopup(hero.x, hero.y - 96, `☠️ -${pd}`, "#86efac", 15);
+          if (hero.hp <= 0) { hero.state = "dead"; finishBattle(false); }
+        }
+      }
+      if (hero.burnTimer > 0 && hero.hp > 0) {
+        hero.burnTimer -= dt;
+        hero.burnTick = (hero.burnTick || 0) + dt;
+        if (hero.burnTick >= 1.0) {
+          hero.burnTick = 0;
+          const bd = Math.max(5, Math.round(hero.burnDps || 8));
+          hero.hp = Math.max(0, hero.hp - bd);
+          addPopup(hero.x, hero.y - 96, `🔥 -${bd}`, "#fdba74", 15);
+          if (hero.hp <= 0) { hero.state = "dead"; finishBattle(false); }
+        }
+      }
       battle.introRevealTimer = Math.max(0, (battle.introRevealTimer || 0) - dt);
       hero.stateTimer = Math.max(0, hero.stateTimer - dt);
       hero.sp = Math.min(hero.maxSp, hero.sp + dt * (hero.spRegen || 3.8));
@@ -3457,7 +3488,7 @@ function startArena(mode) {
       const mlen = Math.hypot(mx, my);
       if (mlen > 1) { mx /= mlen; my /= mlen; }
 
-      const wSpd = battle.weather?.spdMult || 1;
+      const wSpd = (battle.weather?.spdMult || 1) * (hero.chillTimer > 0 ? 0.75 : 1.0);
       if (hero.dashTime > 0) {
         hero.dashTime -= dt;
         // Allow real-time steering during Dash with Joystick or WASD!
@@ -3974,7 +4005,7 @@ function startArena(mode) {
             battle.spawnTimer = Math.max(0.45, 1.0 - battle.dangerTier * 0.08);
             const coopBoost = mode === "coop" ? 1.25 : 1.0;
             const hpScale = (1 + (battle.dangerTier - 1) * 0.16) * coopBoost;
-            const atkScale = 1 + (battle.dangerTier - 1) * 0.1;
+            const atkScale = 1 + (battle.dangerTier - 1) * 0.18;
             const pool = battle.dangerTier <= 1
               ? ENEMY_ROSTER.filter((e) => e.role === "mob")
               : ENEMY_ROSTER.filter((e) => e.role === "mob");
