@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.51 Beta";
+const GAME_VER = "High School Fighter V.1.52 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2993,12 +2993,13 @@ function startArena(mode) {
       const bLvl = Math.max(1, profile.bossLevel || 1);
       battle.wave = bLvl;
       battle.dangerTier = bLvl;
-      const specialBoss = pickMilestoneBoss(bLvl);
+      // Endless Boss Hunt: starts at 5 bosses (Lv.1) and scales +1 per level up to 20 bosses!
+      const bossCount = Math.min(20, 5 + (bLvl - 1));
+      const lastBossTpl = ENEMY_ROSTER.find((e) => e.isLastBoss) || null;
+      const specialBoss = (bossCount >= 20 && lastBossTpl) ? lastBossTpl : pickMilestoneBoss(bLvl);
       const bosses = ENEMY_ROSTER.filter((e) => e.role === "boss" && !e.isLastBoss && !e.milestoneBoss);
       const subBossPool = ENEMY_ROSTER.filter((e) => (e.role === "boss" || e.role === "miniboss") && !e.isLastBoss && !e.milestoneBoss);
       const mainBoss = specialBoss || bosses[(bLvl - 1) % bosses.length];
-      // Endless Boss Hunt: starts at 5 bosses (Lv.1) and scales +1 per level up to 20 bosses!
-      const bossCount = Math.min(20, 5 + (bLvl - 1));
       const hpSc = (1 + (bLvl - 1) * 0.25) * 0.56;
       const atkSc = 1 + (bLvl - 1) * 0.14;
       // Guarantee all 3 combat ranges (Melee + Mid-range + Long-range) in EVERY Boss Hunt wave!
@@ -4457,12 +4458,6 @@ function startArena(mode) {
           e.state = "dash";
           if (hero.z < 34 && Math.hypot(e.x - hero.x, e.y - hero.y) < 44 * e.scale) {
             hurtHero(e.atk * 1.25, e.element, e.line, e.chargeVx >= 0 ? 36 : -36, e);
-            if (hero.invuln <= 0.45) {
-              const stunDur = e.role === "boss" ? 2.2 : 1.65;
-              hero.stunTimer = Math.max(hero.stunTimer || 0, stunDur);
-              markStatus("stun", stunDur);
-              addPopup(hero.x, hero.y - 118, `💫 ชนติดสตั้น ${stunDur.toFixed(1)}วิ!`, "#facc15", 17);
-            }
             e.chargeTime = 0;
           }
           continue;
@@ -4509,8 +4504,8 @@ function startArena(mode) {
           targetAngle = (cornerIdx * Math.PI / 2) + Math.PI / 4;
         }
 
-        // Pattern: Scatter & Blitz — waiting enemies spread out, then take turns diagonal-dashing in 1-2 at a time!
-        if (pat === "blitz" && !hasToken && e.blitzCd <= 0 && activeBlitzers < 2 && d > 130 && d < 360 && e.role === "mob") {
+        // Pattern: Scatter & Blitz — ONLY miniboss/boss/Last Boss can charge-ram!
+        if (pat === "blitz" && !hasToken && e.blitzCd <= 0 && activeBlitzers < 2 && d > 130 && d < 360 && (e.role === "miniboss" || e.role === "boss")) {
           e.blitzCd = 4.2 + Math.random() * 2.0;
           activeBlitzers++;
           e.chargeVx = (dx / d) * 620;
@@ -4634,11 +4629,18 @@ function startArena(mode) {
               battle.slashFx.push({ x: e.x, y: e.y - 40, r: 120, isEnemy: true, facing: e.facing, life: 0.34, maxLife: 0.34 });
             }
           } else if (e.archetype === "charger") {
-            e.atkCd = e.role === "boss" ? 2.0 : 2.3;
-            e.state = "skill"; e.stateTimer = 0.36;
-            battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 360, t: 0.42, maxT: 0.42, dmg: e.atk * 1.25, el: e.element, line: e.line, owner: e });
-            if (e.role === "boss") {
-              battle.slashFx.push({ x: e.x + e.facing * 40, y: e.y - 36, r: 110, isEnemy: true, facing: e.facing, life: 0.32, maxLife: 0.32 });
+            if (e.role === "miniboss" || e.role === "boss") {
+              e.atkCd = e.role === "boss" ? 2.0 : 2.3;
+              e.state = "skill"; e.stateTimer = 0.36;
+              battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 360, t: 0.42, maxT: 0.42, dmg: e.atk * 1.25, el: e.element, line: e.line, owner: e });
+              if (e.role === "boss") {
+                battle.slashFx.push({ x: e.x + e.facing * 40, y: e.y - 36, r: 110, isEnemy: true, facing: e.facing, life: 0.32, maxLife: 0.32 });
+              }
+            } else {
+              // Regular mobs do not charge-ram; they perform a normal melee strike
+              e.atkCd = 1.25;
+              e.state = "attack"; e.stateTimer = 0.3;
+              if (hero.z < 30 && d <= e.range + 24) hurtHero(e.atk, e.element, e.line, e.facing * 20, e);
             }
           }
         } else if (e.stateTimer <= 0) {
