@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.33 Beta";
+const GAME_VER = "High School Fighter V.1.34 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2163,6 +2163,7 @@ function startArena(mode) {
     preloadBgPromise,
     loadSheet8x10(hero.cls.sheet, hero.cls.bgType, hero.cls.cols || 8).then((s) => { hero.sheet = s; }),
     loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; }),
+    loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg?v=2", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; }),
   ];
   if (hero.cls.id === "archer") bootTasks.push(loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; }));
   if (hero.cls.id === "mage") bootTasks.push(loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; }));
@@ -2180,7 +2181,6 @@ function startArena(mode) {
     () => loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; }),
     () => loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true).then((s) => { if (battle) battle.fxPortal = s; }),
     () => loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; }),
-    () => loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; }),
     () => loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; }),
     () => loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; }),
     () => loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; }),
@@ -2830,7 +2830,7 @@ function startArena(mode) {
       hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x + dx * lunge));
       hero.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, hero.y + dy * lunge * 0.6));
       const range = hero.atkRange * (charged ? 1.4 : 1);
-      battle.slashFx.push({ x: hero.x + dx * 44, y: hero.y - 38, r: range * 0.72, facing: dx >= 0 ? 1 : -1, life: 0.24, maxLife: 0.24 });
+      battle.slashFx.push({ x: hero.x + dx * 48, y: hero.y - 38, r: range * 0.78, facing: dx >= 0 ? 1 : -1, el: hero.atkElement || "", life: 0.28, maxLife: 0.28 });
       for (const e of battle.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - hero.x, e.y - hero.y) <= range + 22 * e.scale) {
@@ -4343,19 +4343,21 @@ function startArena(mode) {
       ctx.drawImage(battle.petFx.img, battle.petFx.x - 28, battle.petFx.y - 52, 56, 56);
     }
 
-    // Real-image Melee Slash / Punch Arc FX (capped & viewport-culled for zero GPU flicker!)
+    // Real-image Melee Slash / Elemental Attack FX (capped & viewport-culled for zero GPU flicker!)
     if (battle.slashFx.length > 16) battle.slashFx.splice(0, battle.slashFx.length - 16);
     for (const fx of battle.slashFx) {
       if (!inView(fx.x, fx.y, 180)) continue;
       const prog = Math.min(0.999, Math.max(0, 1 - fx.life / fx.maxLife));
-      const set = fx.isEnemy ? (battle.fxMonsterSlash || battle.fxPunch) : battle.fxPunch;
-      const frames = set?.rowsOut?.[0];
+      const eRow = fx.el && Object.hasOwn(ELEM_FX_ROW, fx.el) ? ELEM_FX_ROW[fx.el] : -1;
+      const useElem = eRow >= 0 && battle.fxElemProj?.rowsOut?.[eRow]?.length;
+      const set = useElem ? battle.fxElemProj : (fx.isEnemy ? (battle.fxMonsterSlash || battle.fxPunch) : battle.fxPunch);
+      const frames = useElem ? battle.fxElemProj.rowsOut[eRow] : set?.rowsOut?.[0];
       if (frames?.length) {
         const pf = frames[Math.floor(prog * frames.length)];
-        const drawW = Math.max(96, fx.r * 2.1);
+        const drawW = Math.max(useElem ? 124 : 96, fx.r * (useElem ? 2.3 : 2.1));
         const drawH = drawW * (set.h / Math.max(1, set.w));
         ctx.save();
-        ctx.globalAlpha = Math.min(0.9, (fx.life / fx.maxLife) * 1.2);
+        ctx.globalAlpha = Math.min(0.95, (fx.life / fx.maxLife) * 1.25);
         ctx.translate(fx.x, fx.y);
         ctx.scale(fx.facing != null ? fx.facing : 1, 1);
         ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);

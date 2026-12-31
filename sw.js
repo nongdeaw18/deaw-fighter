@@ -1,7 +1,7 @@
 // High School Fighter — Lightweight Asset Cache Service Worker
 // Caches ./assets/** images/sprites locally (stale-while-revalidate) for instant repeat loads.
 // Always fetches HTML/JS/CSS network-first so version updates appear right away.
-const CACHE_NAME = "hsf-assets-v2";
+const CACHE_NAME = "hsf-assets-v3";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
