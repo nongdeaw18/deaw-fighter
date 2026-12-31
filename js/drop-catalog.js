@@ -408,6 +408,26 @@ export const ENEMY_ROSTER = [
 
   // === 1 OLD MAIN BOSS ===
   { id: "boss_demon", name: "จอมารครูเดียว", sheet: "./assets/bosses/sheets-8x10/demon-lord.png", bgType: "white", line: "magic", element: "dark", archetype: "aoe", hp: 780, atk: 30, def: 6, speed: 120, range: 240, scale: 1.78, role: "boss" },
+  // === 8x8 STAGE BOSS (idle 0, run 1, atk 2, skill 3, hurt 4, dead 5, jump 6, dash 7) ===
+  {
+    id: "boss_winged_lion",
+    name: "บอสราชสีห์มีปีก",
+    sheet: "./assets/bosses/sheets-8x8/winged-lion-boss.jpg",
+    bgType: "black",
+    cols: 8,
+    rows: 8,
+    rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
+    line: "magic",
+    element: "light",
+    archetype: "aoe",
+    hp: 760,
+    atk: 29,
+    def: 6,
+    speed: 132,
+    range: 235,
+    scale: 1.56,
+    role: "boss",
+  },
 
   // === 9 NEW 8x10 SHEETS ===
   { id: "new_chainsaw", name: "ช่างเลื่อยฟ้า Jetpack", sheet: "./assets/monsters/new-8x10/chainsaw-jet.png", bgType: "white", line: "cyber", element: "wind", archetype: "charger", hp: 115, atk: 19, def: 3, speed: 148, range: 240, scale: 1.06, role: "mob" },

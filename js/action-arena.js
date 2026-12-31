@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.11 Beta";
+const GAME_VER = "High School Fighter V.1.12 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -350,8 +350,8 @@ function computeHeroStats() {
 const sheetCache = new Map();
 const sheetPending = new Map();
 
-function loadSheet8x10(url, bgType = "white", cols = 8) {
-  const key = url + "::" + bgType + "::" + cols;
+function loadSheet8x10(url, bgType = "white", cols = 8, rows = 10) {
+  const key = url + "::" + bgType + "::" + cols + "::" + rows;
   if (sheetCache.has(key)) return Promise.resolve(sheetCache.get(key));
   if (sheetPending.has(key)) return sheetPending.get(key);
 
@@ -360,7 +360,6 @@ function loadSheet8x10(url, bgType = "white", cols = 8) {
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
-        const rows = 10;
         const cw = Math.floor(img.naturalWidth / cols);
         const ch = Math.floor(img.naturalHeight / rows);
         const framesByRow = Array.from({ length: rows }, () => []);
@@ -1147,7 +1146,7 @@ function startBackgroundPreload() {
   // Preload enemy roster sheets, hero classes, and common combat FX quietly during Prep Hub
   const queue = [];
   for (const e of ENEMY_ROSTER) {
-    if (e?.sheet) queue.push(() => loadSheet8x10(e.sheet, e.bgType || "white"));
+    if (e?.sheet) queue.push(() => loadSheet8x10(e.sheet, e.bgType || "white", e.cols || 8, e.rows || 10));
   }
   for (const c of Object.values(HERO_CLASSES)) {
     if (c?.sheet) queue.push(() => loadSheet8x10(c.sheet, c.bgType || "black", c.cols || 8));
@@ -1892,7 +1891,7 @@ function startArena(mode) {
   }
   if (guardian.powerFx) bootTasks.push(loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; }));
   for (const eTpl of ENEMY_ROSTER) {
-    if (eTpl?.sheet) bootTasks.push(loadSheet8x10(eTpl.sheet, eTpl.bgType || "white"));
+    if (eTpl?.sheet) bootTasks.push(loadSheet8x10(eTpl.sheet, eTpl.bgType || "white", eTpl.cols || 8, eTpl.rows || 10));
   }
   battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
@@ -2023,7 +2022,7 @@ function startArena(mode) {
       deadTimer: 0,
       isPvp: false,
     };
-    loadSheet8x10(tpl.sheet, tpl.bgType || "white").then((s) => { e.sheet = s; });
+    loadSheet8x10(tpl.sheet, tpl.bgType || "white", tpl.cols || 8, tpl.rows || 10).then((s) => { e.sheet = s; });
     battle.enemies.push(e);
     return e;
   };
@@ -2651,7 +2650,8 @@ function startArena(mode) {
         u.animT = 0;
       }
     }
-    const row = ROW_MAP[u.state] ?? 0;
+    const rowMap = u.tpl?.rowMap || ROW_MAP;
+    const row = rowMap[u.state] ?? 0;
     const frames = s?.framesByRow?.[row]?.length ? s.framesByRow[row] : s?.framesByRow?.[0];
     const fps = ROW_FPS[u.state] ?? 9;
     const rawIdx = Math.floor(u.animT * fps);
@@ -3210,7 +3210,9 @@ function startArena(mode) {
           if (battle.kills >= battle.nextBossKill) {
             battle.nextBossKill += 32 + battle.dangerTier * 4;
             const bPool = ENEMY_ROSTER.filter((e) => e.role === "boss" || e.role === "miniboss");
-            const bTpl = bPool[Math.floor(Math.random() * bPool.length)];
+            const lionBoss = ENEMY_ROSTER.find((e) => e.id === "boss_winged_lion");
+            const bTpl = (!battle.stageBossSpawned && lionBoss) ? lionBoss : bPool[Math.floor(Math.random() * bPool.length)];
+            battle.stageBossSpawned = true;
             const bHp = (1 + battle.dangerTier * 0.16) * (mode === "coop" ? 1.25 : 1.0);
             const bx = Math.max(WALK_LEFT + 40, Math.min(WALK_RIGHT - 40, hero.x + (hero.facing >= 0 ? 480 : -480)));
             spawnEnemy(bTpl, bHp, 1 + battle.dangerTier * 0.09, bx, hero.y, "boss");
@@ -3228,6 +3230,7 @@ function startArena(mode) {
             battle.dangerTier += 1;
             battle.wave = battle.dangerTier;
             battle.waveKills = 0;
+            battle.stageBossSpawned = false;
             battle.spawnTimer = 0;
             const wavePill = root.querySelector("#hud-wave-pill");
             const nextGoal = getWaveGoal(battle.dangerTier);
