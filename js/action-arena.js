@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.09 Beta";
+const GAME_VER = "High School Fighter V.1.10 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1708,10 +1708,9 @@ function startArena(mode) {
             <img src="${esc(ITEM_CATALOG.find((x) => x.id === profile.quickItem)?.img || "./assets/ui/btn20/item.png")}" alt="Item">
             <span class="aa-mini-label" id="hud-item-qty">×${profile.items[profile.quickItem] || 0}</span>
           </button>
-          <button type="button" class="aa-ctrl-btn aa-btn-luangta" id="btn-act-luangta" aria-label="หลวงตามหาเดียว" style="display:${(profile.items.luangta || 0) > 0 ? "flex" : "none"};">
+          <button type="button" class="aa-ctrl-btn aa-btn-luangta" id="btn-act-luangta" aria-label="หลวงตามหาเดียว">
             <img src="./assets/items/luangta-mahadeaw.png" alt="หลวงตามหาเดียว">
             <div class="aa-cd-mask" id="cd-luangta" style="display:none;"></div>
-            <span class="aa-mini-label" id="hud-luangta-qty">×${profile.items.luangta || 0}</span>
           </button>
         </div>
         <div class="aa-ally-hud-list" id="aa-ally-hud-list"></div>
@@ -2424,11 +2423,7 @@ function startArena(mode) {
 
   const triggerLuangta = () => {
     if (!battle?.running || hero.hp <= 0) return;
-    const qty = profile.items.luangta || 0;
-    if (qty <= 0) { showToast("หลวงตามหาเดียวหมดแล้ว — ซื้อได้ที่สหกรณ์"); return; }
     if (hero.luangtaCd > 0) { showToast(`หลวงตามหาเดียว คูลดาวน์ ${hero.luangtaCd.toFixed(1)} วิ`); return; }
-    profile.items.luangta = qty - 1;
-    saveProfile();
     hero.invuln = Math.max(hero.invuln, 3.5);
     hero.luangtaCd = 25.0;
     // Cleanse all negative status effects!
@@ -2456,10 +2451,6 @@ function startArena(mode) {
     addPopup(hero.x, hero.y - 104, `🙏 อมตะ 3.5วิ + ล้างสถานะ`, "#fde047", 17);
     const fx = root?.querySelector("#aa-luangta-fx");
     if (fx) { fx.classList.remove("show"); void fx.offsetWidth; fx.classList.add("show"); }
-    const lQty = root?.querySelector("#hud-luangta-qty");
-    if (lQty) lQty.textContent = `×${profile.items.luangta}`;
-    const lBtn = root?.querySelector("#btn-act-luangta");
-    if (lBtn && profile.items.luangta <= 0) lBtn.style.display = "none";
   };
 
   const triggerItem = () => {
