@@ -219,11 +219,14 @@ html, body {
   gap: 4px; margin-top: 6px;
 }
 .aa-stat-box {
-  padding: 3px 7px; border-radius: 7px;
+  padding: 3px 6px; border-radius: 7px;
   background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148,163,184,0.25);
   font-size: clamp(10px, 1.6vh, 11.5px); font-weight: 800; color: #e2e8f0;
-  display: flex; justify-content: space-between;
+  display: flex; justify-content: space-between; align-items: center; gap: 3px;
 }
+.aa-stat-val { display: inline-flex; align-items: center; gap: 3px; }
+.aa-diff-up { color: #4ade80; font-size: 9.5px; font-weight: 900; text-shadow: 0 1px 2px rgba(0,0,0,0.9); }
+.aa-diff-dn { color: #f87171; font-size: 9.5px; font-weight: 900; text-shadow: 0 1px 2px rgba(0,0,0,0.9); }
 .aa-equip-strip {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px;
 }
@@ -294,6 +297,76 @@ html, body {
 }
 .aa-gear-row.equipped { border-color: #facc15; background: rgba(120, 53, 15, 0.34); }
 .aa-gear-row img { width: 42px; height: 42px; object-fit: contain; }
+
+/* Compact 6-8 Column Item Grid for Bag (กระเป๋านักเรียน) & Shop (สหกรณ์) */
+.aa-item-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+@media (min-width: 1180px) {
+  .aa-item-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .aa-item-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.aa-item-tile {
+  position: relative;
+  padding: 6px 4px 5px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(253, 224, 71, 0.28);
+  background: rgba(15, 23, 42, 0.84);
+  color: #f8fafc;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  min-width: 0;
+}
+.aa-item-tile:hover { transform: translateY(-1px); border-color: rgba(253, 224, 71, 0.72); }
+.aa-item-tile.selected {
+  border-color: #fde047;
+  background: linear-gradient(180deg, rgba(146, 64, 14, 0.76), rgba(69, 26, 3, 0.86));
+  box-shadow: 0 0 0 1px rgba(254,240,138,0.8) inset, 0 3px 10px rgba(250, 204, 21, 0.3);
+}
+.aa-item-tile.equipped {
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.65) inset;
+}
+.aa-item-tile.v2-locked { opacity: 0.52; filter: grayscale(0.35); }
+.aa-item-tile img { width: clamp(30px, 5.8vh, 42px); height: clamp(30px, 5.8vh, 42px); object-fit: contain; pointer-events: none; }
+.aa-item-tile-name {
+  font-size: 9.5px; font-weight: 900; line-height: 1.15;
+  width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.aa-item-tile-sub {
+  font-size: 8.5px; font-weight: 700; color: #cbd5e1; line-height: 1.1;
+  width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.aa-tile-tl {
+  position: absolute; top: 2px; left: 3px;
+  font-size: 9px; font-weight: 900; line-height: 1; pointer-events: none;
+}
+.aa-tile-tr {
+  position: absolute; top: 2px; right: 3px;
+  padding: 0 3px; border-radius: 999px;
+  font-size: 8.5px; font-weight: 900; line-height: 1.25;
+  background: rgba(15, 23, 42, 0.9); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.6);
+  pointer-events: none;
+}
+.aa-tile-tr.eq { background: rgba(21, 128, 61, 0.92); color: #dcfce7; border-color: #4ade80; }
+.aa-detail-bar {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 7px 9px; border-radius: 10px; margin-bottom: 7px;
+  background: linear-gradient(135deg, rgba(30, 20, 10, 0.92), rgba(15, 23, 42, 0.92));
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+}
+.aa-detail-bar img { width: 44px; height: 44px; object-fit: contain; }
+.aa-section-sep {
+  margin: 8px 0 5px; padding: 4px 8px; border-radius: 8px;
+  background: linear-gradient(90deg, rgba(234,88,12,0.24), rgba(250,204,21,0.12));
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  font-size: 10.5px; font-weight: 900; color: #fde047;
+}
 .aa-act-btn {
   padding: 8px 22px; min-height: 34px; border: none;
   background: url("./assets/ui/school-pack/btn-scroll-blue.png") center / 100% 100% no-repeat;

@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.36 Beta";
+const GAME_VER = "High School Fighter V.1.37 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -290,12 +290,13 @@ function recordLb(mode, score, wave) {
   pushOnlineLb(row);
 }
 
-function computeHeroStats() {
+function computeHeroStats(previewOverride = null) {
   const cls = getClassById(profile.heroClass);
-  const wInst = getEquippedInst("weapon");
-  const aInst = getEquippedInst("armor");
-  const bInst = getEquippedInst("boots");
-  const pInst = getEquippedInst("pet");
+  const pickInst = (slot) => (previewOverride && previewOverride.slot === slot ? previewOverride.inst : getEquippedInst(slot));
+  const wInst = pickInst("weapon");
+  const aInst = pickInst("armor");
+  const bInst = pickInst("boots");
+  const pInst = pickInst("pet");
   const w = wInst ? getGearById(wInst.id) : null;
   const a = aInst ? getGearById(aInst.id) : null;
   const b = bInst ? getGearById(bInst.id) : null;
@@ -808,6 +809,8 @@ let pvpEnemyCount = 1;
 let prepTab = "hero"; // "hero" | "gear" | "shop"
 let shopSub = "gear"; // "gear" | "stones" | "items" | "pets"
 let gearSub = "all"; // "all" | "weapon" | "armor" | "boots" | "pet"
+let selectedBagUid = "";
+let selectedShopKey = "";
 let unreadDrop = false;
 let rafId = 0;
 let battle = null;
@@ -1363,7 +1366,7 @@ function renderPrepHub() {
     const inst = getEquippedInst(slot);
     const g = inst ? getGearById(inst.id) : null;
     if (!g) return `<div class="aa-mini-slot" data-jump-slot="${slot}"><span style="font-size:16px;opacity:.45;">${slot === "weapon" ? "⚔️" : slot === "armor" ? "🛡️" : slot === "boots" ? "👟" : "🐾"}</span></div>`;
-    const lv = slot === "pet" ? 0 : (inst?.lv || 0);
+    const lv = inst?.lv || 0;
     const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
     return `<div class="aa-mini-slot" style="border-color:${tc.border};" data-jump-slot="${slot}" title="${esc(g.name)}">
       <img src="${esc(g.img)}" alt="">
@@ -1371,6 +1374,7 @@ function renderPrepHub() {
     </div>`;
   };
 
+  let previewSt = null;
   let bodyHtml = "";
   if (prepTab === "hero") {
     const isLocked = Boolean(profile.lockedHero);
@@ -1420,13 +1424,66 @@ function renderPrepHub() {
       .filter(({ g }) => g.slot !== "weapon" || !g.cls || g.cls === profile.heroClass)
       .sort((a, b) => (b.g.tier - a.g.tier) || (b.inst.lv - a.inst.lv) || a.g.line.localeCompare(b.g.line));
 
+    let selEntry = ownedList.find(({ inst }) => inst.uid === selectedBagUid) || ownedList[0] || null;
+    if (selEntry) {
+      selectedBagUid = selEntry.inst.uid;
+      if (profile.equipped[selEntry.g.slot] !== selEntry.inst.uid) {
+        previewSt = computeHeroStats({ slot: selEntry.g.slot, inst: selEntry.inst });
+      }
+    }
+
+    let detailHtml = "";
+    if (selEntry) {
+      const { inst, g } = selEntry;
+      const lv = inst.lv || 0;
+      const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
+      const ln = LINES[g.line] || LINES.normal;
+      const elObj = g.element ? ELEMENTS[g.element] : null;
+      const isEq = profile.equipped[g.slot] === inst.uid;
+      const cost = getUpgradeCost(g, lv);
+      const rate = UPGRADE_RATES[lv] ?? 0;
+      const sellVal = getSalvageValue(g, lv);
+      const affixTxt = (inst.affixes || []).map(formatAffix).filter(Boolean).join(" · ");
+      const statTxt = [
+        g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : "",
+        g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : "",
+        g.def ? `DEF+${Math.round(g.def * getUpgradeMult(lv))}` : "",
+        g.sp ? `SP+${Math.round(g.sp * getUpgradeMult(lv))}` : "",
+        g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : "",
+        g.power ? `สกิล+${Math.round(g.power * getUpgradeMult(lv))}` : "",
+        g.crit ? `CRIT+${Math.round(g.crit * 100)}%` : "",
+        g.desc || "",
+      ].filter(Boolean).join(" · ");
+      detailHtml = `
+        <div class="aa-detail-bar" style="border-color:${isEq ? "#4ade80" : tc.border};">
+          <img src="${esc(g.img)}" alt="">
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:900;color:${tc.text};">
+              ${esc(g.name)} ${lv > 0 ? `<span style="color:#fde047;">+${lv}</span>` : ""}
+              ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
+              ${g.isSpirit ? `<span style="font-size:9.5px;color:#facc15;">🐾เพื่อนผู้พิทักษ์</span>` : ""}
+            </div>
+            <div style="font-size:10px;color:#cbd5e1;">${statTxt}</div>
+            ${affixTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(affixTxt)}</div>` : ""}
+          </div>
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+            ${lv < MAX_UPGRADE ? `
+              <button type="button" class="aa-act-btn amber" data-up-uid="${inst.uid}" data-use-ticket="0" ${profile.coins >= cost ? "" : "disabled"}>ตีบวก ${cost} (${rate}%)</button>
+              ${profile.tickets > 0 ? `<button type="button" class="aa-act-btn purple" data-up-uid="${inst.uid}" data-use-ticket="1" title="ใช้ตั๋วตีบวกฟรี 1 ใบ">🎟️ (${rate}%)</button>` : ""}
+            ` : ""}
+            <button type="button" class="aa-act-btn ${isEq ? "" : "green"}" data-eq-uid="${inst.uid}" ${isEq ? "disabled" : ""}>${isEq ? "ใส่อยู่" : "สวมใส่"}</button>
+            ${!isEq ? `<button type="button" class="aa-act-btn purple" data-sell-uid="${inst.uid}" title="ขายย่อยเป็นเหรียญ">ขาย ${sellVal}💰</button>` : ""}
+          </div>
+        </div>`;
+    }
+
     bodyHtml = `
       <div class="aa-subtabs">
         ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"]].map(([k, lbl]) => `
           <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
         `).join("")}
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border-radius:10px;background:rgba(2,6,23,0.72);border:1px solid #334155;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px;padding:5px 8px;border-radius:10px;background:rgba(2,6,23,0.72);border:1px solid #334155;">
         <div style="flex:1;min-width:140px;">
           <small style="color:#fde68a;font-weight:800;">💎 หินธาตุอาวุธ:</small>
           <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
@@ -1446,163 +1503,228 @@ function renderPrepHub() {
           </div>
         </div>
       </div>
-      ${ownedList.length ? ownedList.map(({ inst, g }) => {
+      ${detailHtml}
+      ${ownedList.length ? `<div class="aa-item-grid">${ownedList.map(({ inst, g }) => {
         const lv = inst.lv || 0;
         const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
-        const ln = LINES[g.line] || LINES.normal;
-        const isEq = profile.equipped[g.slot] === inst.uid;
-        const cost = getUpgradeCost(g, lv);
-        const rate = UPGRADE_RATES[lv] ?? 0;
-        const sellVal = getSalvageValue(g, lv);
-        const affixTxt = (inst.affixes || []).map(formatAffix).filter(Boolean).join(" · ");
         const elObj = g.element ? ELEMENTS[g.element] : null;
-        const statTxt = [
-          g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : "",
-          g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : "",
-          g.def ? `DEF+${Math.round(g.def * getUpgradeMult(lv))}` : "",
-          g.sp ? `SP+${Math.round(g.sp * getUpgradeMult(lv))}` : "",
-          g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : "",
-          g.power ? `สกิล+${Math.round(g.power * getUpgradeMult(lv))}` : "",
-          g.crit ? `CRIT+${Math.round(g.crit * 100)}%` : "",
-          g.desc || "",
-        ].filter(Boolean).join(" · ");
-        return `<div class="aa-gear-row ${isEq ? "equipped" : ""}" style="border-color:${isEq ? "#facc15" : tc.border};">
+        const isEq = profile.equipped[g.slot] === inst.uid;
+        const isSel = selEntry?.inst.uid === inst.uid;
+        const shortStat = g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : g.power ? `PWR+${Math.round(g.power * getUpgradeMult(lv))}` : `T${g.tier}`;
+        return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${isEq ? "equipped" : ""}" style="border-color:${isSel ? "#fde047" : isEq ? "#4ade80" : tc.border};" data-sel-bag="${inst.uid}" title="${esc(g.name)}">
+          ${elObj ? `<span class="aa-tile-tl">${elObj.icon}</span>` : ""}
+          ${isEq ? `<span class="aa-tile-tr eq">${lv > 0 ? `+${lv}` : "ใส่"}</span>` : lv > 0 ? `<span class="aa-tile-tr">+${lv}</span>` : ""}
           <img src="${esc(g.img)}" alt="">
-          <div style="min-width:0;">
-            <div style="font-size:12px;font-weight:900;color:${tc.text};">
-              ${esc(g.name)} ${lv > 0 ? `<span style="color:#fde047;">+${lv}</span>` : ""}
-              ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
-              ${g.isSpirit ? `<span style="font-size:9.5px;color:#facc15;">🐾เพื่อนผู้พิทักษ์</span>` : g.bossOnly ? `<span style="font-size:9.5px;color:#f97316;">👑ตำนานล่าบอส</span>` : ""}
-            </div>
-            <div style="font-size:10.5px;color:#cbd5e1;">${statTxt}</div>
-            ${affixTxt ? `<div style="font-size:10px;color:#7dd3fc;font-weight:800;">✦ ${esc(affixTxt)}</div>` : ""}
-          </div>
-          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-            ${lv < MAX_UPGRADE ? `
-              <button type="button" class="aa-act-btn amber" data-up-uid="${inst.uid}" data-use-ticket="0" ${profile.coins >= cost ? "" : "disabled"}>ตีบวก ${cost} (${rate}%)</button>
-              ${profile.tickets > 0 ? `<button type="button" class="aa-act-btn purple" data-up-uid="${inst.uid}" data-use-ticket="1" title="ใช้ตั๋วตีบวกฟรี 1 ใบ">🎟️ (${rate}%)</button>` : ""}
-            ` : ""}
-            <button type="button" class="aa-act-btn ${isEq ? "" : "green"}" data-eq-uid="${inst.uid}" ${isEq ? "disabled" : ""}>${isEq ? "ใส่อยู่" : "สวมใส่"}</button>
-            ${!isEq ? `<button type="button" class="aa-act-btn purple" data-sell-uid="${inst.uid}" title="ขายย่อยเป็นเหรียญ">ขาย ${sellVal}💰</button>` : ""}
-          </div>
-        </div>`;
-      }).join("") : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีอุปกรณ์ในหมวดนี้ — ซื้อได้ที่แท็บ 🏪 สหกรณ์ หรือฟาร์มจากเวฟ!</div>`}
+          <div class="aa-item-tile-name" style="color:${tc.text};">${esc(g.name)}</div>
+          <div class="aa-item-tile-sub">${shortStat}</div>
+        </button>`;
+      }).join("")}</div>` : `<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">ยังไม่มีอุปกรณ์ในหมวดนี้ — ซื้อได้ที่แท็บ 🏪 สหกรณ์ หรือฟาร์มจากเวฟ!</div>`}
     `;
   } else {
-    // SHOP TAB
-    let shopRows = "";
+    // SHOP TAB — Compact 6-column card grid + top detail bar + 2 boss-only previews per element!
+    const pickBossElemSample = (filterFn, perElem = 2) => {
+      const seen = {};
+      const out = [];
+      for (const g of GEAR_CATALOG) {
+        if (!g.bossOnly || !filterFn(g)) continue;
+        const k = g.element || "none";
+        seen[k] = (seen[k] || 0) + 1;
+        if (seen[k] <= perElem) out.push(g);
+      }
+      return out;
+    };
+
+    const shopEntries = [];
+    let bossEntries = [];
     if (shopSub === "gear") {
       const shopBuyList = GEAR_CATALOG.filter((g) => !g.bossOnly && g.slot !== "pet" && (g.slot !== "weapon" || g.cls === profile.heroClass))
         .sort((a, b) => a.line.localeCompare(b.line) || a.tier - b.tier);
-      const bossOnlyList = GEAR_CATALOG.filter((g) => g.bossOnly && g.slot !== "pet");
       const lineCount = { normal: 0, cyber: 0, magic: 0 };
-      const normalRows = shopBuyList.map((g) => {
+      for (const g of shopBuyList) {
         const idxInLine = lineCount[g.line] || 0;
         lineCount[g.line] = idxInLine + 1;
-        const isV2 = idxInLine >= 5;
-        const owned = Object.hasOwn(profile.ownedGear, g.id);
+        shopEntries.push({ key: `gear:${g.id}`, kind: "gear", g, isV2: idxInLine >= 5 });
+      }
+      // Show only 2 preview items per element (1 weapon + 1 armor) in Shop!
+      const elemSample = [];
+      for (const el of ["fire", "earth", "water", "wind", "light", "dark"]) {
+        const w1 = GEAR_CATALOG.find((g) => g.bossOnly && g.element === el && g.slot === "weapon");
+        const a1 = GEAR_CATALOG.find((g) => g.bossOnly && g.element === el && g.slot === "armor");
+        if (w1) elemSample.push(w1);
+        if (a1) elemSample.push(a1);
+      }
+      bossEntries = elemSample.map((g) => ({ key: `gear:${g.id}`, kind: "gear", g, isV2: false }));
+    } else if (shopSub === "stones") {
+      for (const s of STONE_CATALOG.filter((x) => x.element)) {
+        shopEntries.push({ key: `stone:${s.element}`, kind: "stone", s });
+      }
+    } else if (shopSub === "pets") {
+      for (const g of GEAR_CATALOG.filter((x) => x.slot === "pet" && !x.bossOnly)) {
+        shopEntries.push({ key: `gear:${g.id}`, kind: "gear", g, isV2: false });
+      }
+      // Show only 2 Spirit Companions per element in Shop!
+      bossEntries = pickBossElemSample((g) => g.slot === "pet", 2)
+        .map((g) => ({ key: `gear:${g.id}`, kind: "gear", g, isV2: false }));
+    } else if (shopSub === "guardian") {
+      for (const it of ITEM_CATALOG.filter((x) => x.cat === "guardian")) {
+        shopEntries.push({ key: `book:${it.id}`, kind: "book", it });
+      }
+    } else {
+      for (const it of ITEM_CATALOG.filter((x) => x.cat !== "guardian")) {
+        shopEntries.push({ key: `item:${it.id}`, kind: "item", it });
+      }
+    }
+
+    const allShopEntries = [...shopEntries, ...bossEntries];
+    let selShop = allShopEntries.find((e) => e.key === selectedShopKey) || allShopEntries[0] || null;
+    if (selShop) {
+      selectedShopKey = selShop.key;
+      if (selShop.kind === "gear" && selShop.g) {
+        const previewInst = {
+          uid: "__preview__",
+          id: selShop.g.id,
+          lv: 0,
+          affixes: Array.isArray(selShop.g.innateAffixes) ? selShop.g.innateAffixes : [],
+        };
+        previewSt = computeHeroStats({ slot: selShop.g.slot, inst: previewInst });
+      }
+    }
+
+    let shopDetailHtml = "";
+    if (selShop) {
+      if (selShop.kind === "gear") {
+        const g = selShop.g;
         const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
         const ln = LINES[g.line] || LINES.normal;
-        return `<div class="aa-gear-row ${isV2 ? "v2-locked" : ""}" style="border-color:${tc.border};">
-          <img src="${esc(g.img)}" alt="">
-          <div>
-            <div style="font-size:12px;font-weight:900;color:${tc.text};">${esc(g.name)} <span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span></div>
-            <div style="font-size:10px;color:#cbd5e1;">T${g.tier} ${g.slot} · ${g.atk ? `ATK+${g.atk} ` : ""}${g.hp ? `HP+${g.hp} ` : ""}${g.def ? `DEF+${g.def} ` : ""}${g.sp ? `SP+${g.sp} ` : ""}${g.speed ? `SPD+${g.speed}` : ""}</div>
-          </div>
-          ${isV2
-            ? `<span class="aa-v2-badge">🔒 เวอร์ชัน 2</span>`
-            : `<button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>`}
-        </div>`;
-      }).join("");
-      const bossHeader = `<div style="margin:10px 0 6px;padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(234,88,12,0.28),rgba(250,204,21,0.16));border:1px solid #f59e0b;font-size:11.5px;font-weight:900;color:#fde047;">👑 อุปกรณ์ตำนานสายธาตุ (ดรอปเฉพาะโหมดล่าบอส Lv.10+ เท่านั้น — ซื้อไม่ได้)</div>`;
-      const bossRows = bossOnlyList.map((g) => {
-        const tc = TIER_COLORS[4];
-        const elObj = ELEMENTS[g.element] || ELEMENTS[""];
-        const innTxt = (g.innateAffixes || []).map(formatAffix).filter(Boolean).join(" · ");
-        return `<div class="aa-gear-row" style="border-color:${elObj.color || tc.border};background:rgba(15,23,42,0.78);">
-          <img src="${esc(g.img)}" alt="">
-          <div style="min-width:0;">
-            <div style="font-size:12px;font-weight:900;color:${tc.text};">${esc(g.name)} <span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span></div>
-            <div style="font-size:10px;color:#cbd5e1;">${g.atk ? `ATK+${g.atk} ` : ""}${g.hp ? `HP+${g.hp} ` : ""}${g.def ? `DEF+${g.def} ` : ""}${g.sp ? `SP+${g.sp} ` : ""}${g.speed ? `SPD+${g.speed} ` : ""}${g.crit ? `CRIT+${Math.round(g.crit * 100)}%` : ""}</div>
-            ${innTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(innTxt)}</div>` : ""}
-          </div>
-          <span class="aa-v2-badge" style="background:linear-gradient(180deg,#b45309,#7c2d12);border-color:#facc15;color:#fef08a;white-space:nowrap;">👑 ล่าบอสเท่านั้น</span>
-        </div>`;
-      }).join("");
-      shopRows = normalRows + bossHeader + bossRows;
-    } else if (shopSub === "stones") {
-      shopRows = STONE_CATALOG.filter((s) => s.element).map((s) => {
-        const owned = profile.ownedStones.includes(s.element);
-        return `<div class="aa-gear-row">
-          <img src="${esc(s.img)}" alt="">
-          <div>
-            <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(s.name)}</div>
-            <div style="font-size:10px;color:#cbd5e1;">ซื้อครั้งเดียว สลับฝังใส่อาวุธ/เกราะได้ตลอด!</div>
-          </div>
-          <button type="button" class="aa-act-btn ${owned ? "" : "purple"}" data-buy-stone="${s.element}" ${owned || profile.coins < s.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${s.price}💰`}</button>
-        </div>`;
-      }).join("");
-    } else if (shopSub === "pets") {
-      const normalPets = GEAR_CATALOG.filter((g) => g.slot === "pet" && !g.bossOnly).map((g) => {
+        const elObj = g.element ? ELEMENTS[g.element] : null;
         const owned = Object.hasOwn(profile.ownedGear, g.id);
-        const ln = LINES[g.line] || LINES.normal;
-        return `<div class="aa-gear-row">
-          <img src="${esc(g.img)}" alt="">
-          <div>
-            <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(g.name)} <span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span></div>
-            <div style="font-size:10px;color:#cbd5e1;">${esc(g.desc)} · CD ${g.cd}s</div>
-          </div>
-          <button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>
-        </div>`;
-      }).join("");
-      const spiritHeader = `<div style="margin:10px 0 6px;padding:6px 10px;border-radius:9px;background:linear-gradient(90deg,rgba(124,58,237,0.32),rgba(250,204,21,0.16));border:1px solid #c084fc;font-size:11.5px;font-weight:900;color:#fde047;">🐾 เพื่อนผู้พิทักษ์ / สัตว์วิญญาณธาตุ (ดรอปเฉพาะล่าบอส Lv.10+ · ตีบวกได้ในกระเป๋านักเรียน!)</div>`;
-      const spiritPets = GEAR_CATALOG.filter((g) => g.slot === "pet" && g.bossOnly).map((g) => {
-        const elObj = ELEMENTS[g.element] || ELEMENTS[""];
         const innTxt = (g.innateAffixes || []).map(formatAffix).filter(Boolean).join(" · ");
-        return `<div class="aa-gear-row" style="border-color:${elObj.color || "#facc15"};background:rgba(15,23,42,0.78);">
-          <img src="${esc(g.img)}" alt="">
-          <div style="min-width:0;">
-            <div style="font-size:12px;font-weight:900;color:#fde047;">${esc(g.name)} <span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span></div>
-            <div style="font-size:10px;color:#cbd5e1;">ATK+${g.atk} DEF+${g.def} HP+${g.hp} สกิล+${g.power} · ${esc(g.desc)}</div>
-            ${innTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(innTxt)}</div>` : ""}
-          </div>
-          <span class="aa-v2-badge" style="background:linear-gradient(180deg,#b45309,#7c2d12);border-color:#facc15;color:#fef08a;white-space:nowrap;">👑 ล่าบอสเท่านั้น</span>
-        </div>`;
-      }).join("");
-      shopRows = normalPets + spiritHeader + spiritPets;
-    } else if (shopSub === "guardian") {
-      const gLv = profile.guardianLevel || 1;
-      shopRows = ITEM_CATALOG.filter((it) => it.cat === "guardian").map((it) => {
+        const statTxt = [
+          g.atk ? `ATK+${g.atk}` : "",
+          g.hp ? `HP+${g.hp}` : "",
+          g.def ? `DEF+${g.def}` : "",
+          g.sp ? `SP+${g.sp}` : "",
+          g.speed ? `SPD+${g.speed}` : "",
+          g.power ? `สกิล+${g.power}` : "",
+          g.crit ? `CRIT+${Math.round(g.crit * 100)}%` : "",
+          g.desc || "",
+        ].filter(Boolean).join(" · ");
+        const actionHtml = g.bossOnly
+          ? `<span style="font-size:10px;font-weight:900;color:#fde047;padding:5px 9px;border-radius:8px;background:rgba(120,53,15,0.65);border:1px solid #f59e0b;white-space:nowrap;">👑 ดรอปบอส Lv.10+</span>`
+          : selShop.isV2
+            ? `<span style="font-size:10px;font-weight:900;color:#94a3b8;padding:5px 9px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid #475569;white-space:nowrap;">🔒 เวอร์ชัน 2</span>`
+            : `<button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>`;
+        shopDetailHtml = `
+          <div class="aa-detail-bar" style="border-color:${elObj?.color || tc.border};">
+            <img src="${esc(g.img)}" alt="">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:900;color:${tc.text};">
+                ${esc(g.name)}
+                ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
+              </div>
+              <div style="font-size:10px;color:#cbd5e1;">${statTxt}</div>
+              ${innTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(innTxt)}</div>` : ""}
+            </div>
+            ${actionHtml}
+          </div>`;
+      } else if (selShop.kind === "stone") {
+        const s = selShop.s;
+        const owned = profile.ownedStones.includes(s.element);
+        shopDetailHtml = `
+          <div class="aa-detail-bar">
+            <img src="${esc(s.img)}" alt="">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(s.name)}</div>
+              <div style="font-size:10px;color:#cbd5e1;">ซื้อครั้งเดียว สลับฝังใส่อาวุธ/เกราะได้ตลอด!</div>
+            </div>
+            <button type="button" class="aa-act-btn ${owned ? "" : "purple"}" data-buy-stone="${s.element}" ${owned || profile.coins < s.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${s.price}💰`}</button>
+          </div>`;
+      } else if (selShop.kind === "book") {
+        const it = selShop.it;
+        const gLv = profile.guardianLevel || 1;
         const disabled = (it.guardianUp && gLv >= 10) || (it.guardianSwap && profile.guardianSwapReady) || profile.coins < it.price;
-        const btnTxt = it.guardianUp && gLv >= 10 ? "MAX Lv.10"
-          : it.guardianSwap && profile.guardianSwapReady ? "พร้อมใช้"
-          : `ซื้อ ${it.price}💰`;
-        return `<div class="aa-gear-row">
-          <img src="${esc(it.img)}" alt="">
-          <div>
-            <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(it.name)} ${it.guardianUp ? `<span style="color:#4ade80;">Lv.${gLv}/10</span>` : ""}</div>
-            <div style="font-size:10px;color:#cbd5e1;">${esc(it.desc)}</div>
-          </div>
-          <button type="button" class="aa-act-btn purple" data-buy-book="${it.id}" ${disabled ? "disabled" : ""}>${btnTxt}</button>
-        </div>`;
-      }).join("");
-    } else {
-      shopRows = ITEM_CATALOG.filter((it) => it.cat !== "guardian").map((it) => {
+        const btnTxt = it.guardianUp && gLv >= 10 ? "MAX Lv.10" : it.guardianSwap && profile.guardianSwapReady ? "พร้อมใช้" : `ซื้อ ${it.price}💰`;
+        shopDetailHtml = `
+          <div class="aa-detail-bar">
+            <img src="${esc(it.img)}" alt="">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(it.name)} ${it.guardianUp ? `<span style="color:#4ade80;">Lv.${gLv}/10</span>` : ""}</div>
+              <div style="font-size:10px;color:#cbd5e1;">${esc(it.desc)}</div>
+            </div>
+            <button type="button" class="aa-act-btn purple" data-buy-book="${it.id}" ${disabled ? "disabled" : ""}>${btnTxt}</button>
+          </div>`;
+      } else if (selShop.kind === "item") {
+        const it = selShop.it;
         const qty = profile.items[it.id] || 0;
         const isQ = profile.quickItem === it.id;
-        return `<div class="aa-gear-row ${isQ ? "equipped" : ""}">
-          <img src="${esc(it.img)}" alt="">
-          <div>
-            <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(it.name)} <span style="color:#7dd3fc;">×${qty}</span></div>
-            <div style="font-size:10px;color:#cbd5e1;">${esc(it.desc)}</div>
-          </div>
-          <div style="display:flex;gap:4px;">
-            <button type="button" class="aa-act-btn ${isQ ? "" : "amber"}" data-set-quick="${it.id}" ${isQ ? "disabled" : ""}>${isQ ? "พกอยู่" : "พก"}</button>
-            <button type="button" class="aa-act-btn green" data-buy-item="${it.id}" ${profile.coins < it.price ? "disabled" : ""}>+${it.price}💰</button>
-          </div>
-        </div>`;
-      }).join("");
+        shopDetailHtml = `
+          <div class="aa-detail-bar">
+            <img src="${esc(it.img)}" alt="">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(it.name)} <span style="color:#7dd3fc;">×${qty}</span></div>
+              <div style="font-size:10px;color:#cbd5e1;">${esc(it.desc)}</div>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="aa-act-btn ${isQ ? "" : "amber"}" data-set-quick="${it.id}" ${isQ ? "disabled" : ""}>${isQ ? "พกอยู่" : "พก"}</button>
+              <button type="button" class="aa-act-btn green" data-buy-item="${it.id}" ${profile.coins < it.price ? "disabled" : ""}>+${it.price}💰</button>
+            </div>
+          </div>`;
+      }
     }
+
+    const renderShopTile = (entry) => {
+      const isSel = selShop?.key === entry.key;
+      if (entry.kind === "gear") {
+        const g = entry.g;
+        const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
+        const elObj = g.element ? ELEMENTS[g.element] : null;
+        const owned = Object.hasOwn(profile.ownedGear, g.id);
+        const subTxt = g.bossOnly ? (g.atk ? `ATK+${g.atk}` : g.hp ? `HP+${g.hp}` : `PWR+${g.power || 0}`) : entry.isV2 ? "🔒 V2" : owned ? "มีแล้ว" : `${g.price}💰`;
+        return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${entry.isV2 ? "v2-locked" : ""}" style="border-color:${isSel ? "#fde047" : (elObj?.color || tc.border)};" data-sel-shop="${entry.key}" title="${esc(g.name)}">
+          ${elObj ? `<span class="aa-tile-tl">${elObj.icon}</span>` : ""}
+          ${g.bossOnly ? `<span class="aa-tile-tr">👑</span>` : owned ? `<span class="aa-tile-tr eq">✓</span>` : ""}
+          <img src="${esc(g.img)}" alt="">
+          <div class="aa-item-tile-name" style="color:${tc.text};">${esc(g.name)}</div>
+          <div class="aa-item-tile-sub">${subTxt}</div>
+        </button>`;
+      }
+      if (entry.kind === "stone") {
+        const s = entry.s;
+        const owned = profile.ownedStones.includes(s.element);
+        return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""}" data-sel-shop="${entry.key}">
+          ${owned ? `<span class="aa-tile-tr eq">✓</span>` : ""}
+          <img src="${esc(s.img)}" alt="">
+          <div class="aa-item-tile-name" style="color:#fde68a;">${esc(s.name)}</div>
+          <div class="aa-item-tile-sub">${owned ? "มีแล้ว" : `${s.price}💰`}</div>
+        </button>`;
+      }
+      if (entry.kind === "book") {
+        const it = entry.it;
+        return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""}" data-sel-shop="${entry.key}">
+          <img src="${esc(it.img)}" alt="">
+          <div class="aa-item-tile-name" style="color:#fde68a;">${esc(it.name)}</div>
+          <div class="aa-item-tile-sub">${it.price}💰</div>
+        </button>`;
+      }
+      const it = entry.it;
+      const qty = profile.items[it.id] || 0;
+      const isQ = profile.quickItem === it.id;
+      return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${isQ ? "equipped" : ""}" data-sel-shop="${entry.key}">
+        ${qty > 0 ? `<span class="aa-tile-tr ${isQ ? "eq" : ""}">×${qty}</span>` : ""}
+        <img src="${esc(it.img)}" alt="">
+        <div class="aa-item-tile-name" style="color:#fde68a;">${esc(it.name)}</div>
+        <div class="aa-item-tile-sub">${it.price}💰</div>
+      </button>`;
+    };
+
+    const shopRows = `
+      ${shopDetailHtml}
+      <div class="aa-item-grid">${shopEntries.map(renderShopTile).join("")}</div>
+      ${bossEntries.length ? `
+        <div class="aa-section-sep">${shopSub === "pets" ? "🐾 ตัวอย่างเพื่อนผู้พิทักษ์สายธาตุ (ดรอปจากล่าบอส Lv.10+ · ตีบวกได้ในกระเป๋านักเรียน)" : "👑 ตัวอย่างอุปกรณ์ตำนานสายธาตุ (ดรอปจากล่าบอส Lv.10+)"}</div>
+        <div class="aa-item-grid">${bossEntries.map(renderShopTile).join("")}</div>
+      ` : ""}
+    `;
 
     bodyHtml = `
       <div class="aa-subtabs">
@@ -1611,9 +1733,16 @@ function renderPrepHub() {
         `).join("")}
       </div>
       ${shopRows}
-      <div style="text-align:center;color:#94a3b8;font-size:10.5px;margin-top:6px;">💡 อุปกรณ์ตำนานสายธาตุ & เพื่อนผู้พิทักษ์ ดรอปเฉพาะโหมด 👑 ล่าบอส Lv.10 ขึ้นไปเท่านั้น!</div>
     `;
   }
+
+  const statDiff = (curVal, nextVal, unit = "") => {
+    if (!previewSt || nextVal == null) return "";
+    const d = Math.round(nextVal - curVal);
+    if (d > 0) return `<span class="aa-diff-up">▲+${d}${unit}</span>`;
+    if (d < 0) return `<span class="aa-diff-dn">▼${d}${unit}</span>`;
+    return "";
+  };
 
   const atkLn = LINES[st.atkLine] || LINES.normal;
   const defLn = LINES[st.defLine] || LINES.normal;
@@ -1639,12 +1768,12 @@ function renderPrepHub() {
               <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">🛡️ ${esc(gObj.name)}</div>
             </div>
             <div class="aa-stat-grid">
-              <div class="aa-stat-box"><span>HP</span><b style="color:#4ade80;">${st.maxHp}</b></div>
-              <div class="aa-stat-box"><span>SP</span><b style="color:#38bdf8;">${st.maxSp}</b></div>
-              <div class="aa-stat-box"><span>ATK</span><b style="color:#fb923c;">${st.atk}</b></div>
-              <div class="aa-stat-box"><span>DEF</span><b style="color:#e2e8f0;">${st.def}</b></div>
-              <div class="aa-stat-box"><span>SPD</span><b>${st.speed}</b></div>
-              <div class="aa-stat-box"><span>CRIT</span><b style="color:#facc15;">${Math.round(st.crit * 100)}%</b></div>
+              <div class="aa-stat-box"><span>HP</span><span class="aa-stat-val"><b style="color:#4ade80;">${st.maxHp}</b>${statDiff(st.maxHp, previewSt?.maxHp)}</span></div>
+              <div class="aa-stat-box"><span>SP</span><span class="aa-stat-val"><b style="color:#38bdf8;">${st.maxSp}</b>${statDiff(st.maxSp, previewSt?.maxSp)}</span></div>
+              <div class="aa-stat-box"><span>ATK</span><span class="aa-stat-val"><b style="color:#fb923c;">${st.atk}</b>${statDiff(st.atk, previewSt?.atk)}</span></div>
+              <div class="aa-stat-box"><span>DEF</span><span class="aa-stat-val"><b style="color:#e2e8f0;">${st.def}</b>${statDiff(st.def, previewSt?.def)}</span></div>
+              <div class="aa-stat-box"><span>SPD</span><span class="aa-stat-val"><b>${st.speed}</b>${statDiff(st.speed, previewSt?.speed)}</span></div>
+              <div class="aa-stat-box"><span>CRIT</span><span class="aa-stat-val"><b style="color:#facc15;">${Math.round(st.crit * 100)}%</b>${statDiff(Math.round(st.crit * 100), previewSt ? Math.round(previewSt.crit * 100) : null, "%")}</span></div>
             </div>
             <div style="font-size:10px;color:#cbd5e1;margin-top:5px;text-align:center;">
               โจมตี: <b style="color:${atkLn.color};">${atkLn.icon}${atkLn.name}</b> ${atkEl.icon} ·
@@ -1687,10 +1816,16 @@ function renderPrepHub() {
     el.onclick = () => { prepTab = "gear"; gearSub = el.dataset.jumpSlot; renderPrepHub(); };
   });
   root.querySelectorAll("[data-gsub]").forEach((b) => {
-    b.onclick = () => { gearSub = b.dataset.gsub; renderPrepHub(); };
+    b.onclick = () => { gearSub = b.dataset.gsub; selectedBagUid = ""; renderPrepHub(); };
   });
   root.querySelectorAll("[data-ssub]").forEach((b) => {
-    b.onclick = () => { shopSub = b.dataset.ssub; renderPrepHub(); };
+    b.onclick = () => { shopSub = b.dataset.ssub; selectedShopKey = ""; renderPrepHub(); };
+  });
+  root.querySelectorAll("[data-sel-bag]").forEach((b) => {
+    b.onclick = () => { selectedBagUid = b.dataset.selBag; renderPrepHub(); };
+  });
+  root.querySelectorAll("[data-sel-shop]").forEach((b) => {
+    b.onclick = () => { selectedShopKey = b.dataset.selShop; renderPrepHub(); };
   });
   root.querySelectorAll("[data-pick-cls]").forEach((b) => {
     b.onclick = () => {
