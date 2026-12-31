@@ -882,16 +882,18 @@ html, body {
   opacity: 1;
 }
 .aa-stage-trans-txt {
-  padding: 12px 30px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.88);
-  border: 2px solid #fde047;
-  color: #fef08a;
-  font-size: clamp(18px, 3.6vh, 30px);
+  min-width: min(76vw, 340px);
+  max-width: min(88vw, 500px);
+  padding: 16px 46px;
+  border: none;
+  background: url("./assets/ui/school-pack/btn-scroll-red.png") center / 100% 100% no-repeat;
+  color: #fff1f2;
+  font-size: clamp(16px, 3.2vh, 24px);
   font-weight: 900;
-  letter-spacing: 0.5px;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
-  box-shadow: 0 0 28px rgba(250, 204, 21, 0.45);
+  text-align: center;
+  letter-spacing: 0.4px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.8));
 }
 
 /* Golden Compass Arrow pointing to Conqueror Flag */

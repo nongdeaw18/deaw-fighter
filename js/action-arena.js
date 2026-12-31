@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.25 Beta";
+const GAME_VER = "High School Fighter V.1.26 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -876,6 +876,64 @@ function tryFullscreen(forceManual = false) {
       const req = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen || rootEl.msRequestFullscreen;
       if (req) Promise.resolve(req.call(rootEl)).catch(() => {});
       screen.orientation?.lock?.("landscape")?.catch?.(() => {});
+    }
+  } catch {}
+}
+
+let sfxCtx = null;
+function playSfx(kind) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!sfxCtx) sfxCtx = new AC();
+    if (sfxCtx.state === "suspended") sfxCtx.resume().catch(() => {});
+    const now = sfxCtx.currentTime;
+    const osc = sfxCtx.createOscillator();
+    const gain = sfxCtx.createGain();
+    osc.connect(gain);
+    gain.connect(sfxCtx.destination);
+    if (kind === "atk") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+      gain.gain.setValueAtTime(0.10, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      osc.start(now); osc.stop(now + 0.09);
+    } else if (kind === "beam") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.36);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.start(now); osc.stop(now + 0.39);
+    } else if (kind === "dash") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(200, now + 0.11);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now); osc.stop(now + 0.13);
+    } else if (kind === "boss") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(75, now + 0.32);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.start(now); osc.stop(now + 0.35);
+    } else if (kind === "luangta") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(784, now);
+      osc.frequency.exponentialRampToValueAtTime(1046, now + 0.25);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.start(now); osc.stop(now + 0.36);
+    } else if (kind === "coin") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.setValueAtTime(1320, now + 0.045);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now); osc.stop(now + 0.13);
     }
   } catch {}
 }
@@ -1832,6 +1890,9 @@ function startArena(mode) {
     animT: 0,
     atkCd: 0,
     dashCd: 0,
+    dashCharges: 2,
+    dashGap: 0,
+    beamLockTimer: 0,
     dashTime: 0,
     dashDirX: 1,
     dashDirY: 0,
@@ -1931,8 +1992,15 @@ function startArena(mode) {
     shake: 0,
   };
 
-  // Priority Queue: wait ONLY for Hero + basic attack FX + first 3 wave-1 mobs for instant entry!
+  // Priority Queue: 1) Stage Background -> 2) Hero -> 3) First 3 Wave-1 Mobs (+ basic attack FX)!
+  const preloadBgPromise = new Promise((res) => {
+    const im = loadSimpleImg(battle.bgSrc);
+    if (!im || im.complete) { res(); return; }
+    im.addEventListener("load", () => res(), { once: true });
+    im.addEventListener("error", () => res(), { once: true });
+  });
   const bootTasks = [
+    preloadBgPromise,
     loadSheet8x10(hero.cls.sheet, hero.cls.bgType, hero.cls.cols || 8).then((s) => { hero.sheet = s; }),
     loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; }),
   ];
@@ -2011,6 +2079,7 @@ function startArena(mode) {
     battle.bannerTimer = 1.65;
   };
   const triggerBossAlert = () => {
+    playSfx("boss");
     const fl = root?.querySelector("#aa-boss-flash");
     if (!fl) return;
     fl.classList.remove("active");
@@ -2424,6 +2493,7 @@ function startArena(mode) {
 
   const collectLoot = (l) => {
     if (l.type === "coin") {
+      playSfx("coin");
       battle.runCoins += l.val;
       addPopup(hero.x, hero.y - 98, `+${l.val}💰`, "#fde047", 15);
     } else if (l.type === "hp") {
@@ -2465,10 +2535,14 @@ function startArena(mode) {
     hero.sp = Math.min(hero.maxSp, hero.sp + (charged ? 10 : 5));
 
     if (charged) {
-      // Straight continuous rainbow charge beam — forces all hit enemies/minibosses/bosses into guard pose & deals sustained damage!
+      // Straight continuous rainbow charge beam — hero holds skill stance in place while firing!
+      playSfx("beam");
       const beamDir = hero.facing >= 0 ? 1 : -1;
       const beamDur = 0.95 + chargeRatio * 0.55;
       const beamLen = 580 + chargeRatio * 240;
+      hero.beamLockTimer = beamDur * 0.82;
+      hero.state = "skill";
+      hero.stateTimer = beamDur * 0.85;
       battle.chargeBeams.push({
         x: hero.x + beamDir * 24,
         y: hero.y - 40,
@@ -2488,6 +2562,7 @@ function startArena(mode) {
       return;
     }
 
+    playSfx("atk");
     if (hero.cls.projectileSpeed > 0) {
       const sp = hero.cls.projectileSpeed * (charged ? 1.2 : 1);
       battle.projectiles.push({
@@ -2524,7 +2599,8 @@ function startArena(mode) {
   };
 
   const triggerDash = () => {
-    if (!battle?.running || hero.dashCd > 0 || hero.hp <= 0) return;
+    if (!battle?.running || hero.dashCharges <= 0 || hero.dashGap > 0 || hero.hp <= 0) return;
+    playSfx("dash");
     if (hStats.affixes?.stealth > 0) markStatus("stealth", Math.max(1.2, hStats.affixes.stealth));
     let dx = battle.joyX, dy = battle.joyY;
     if (battle.keys.w || battle.keys.arrowup) dy -= 1;
@@ -2536,7 +2612,10 @@ function startArena(mode) {
     hero.dashDirX = dx / len;
     hero.dashDirY = dy / len;
     hero.dashTime = 0.2;
-    hero.dashCd = 2.2;
+    hero.dashGap = 0.24;
+    hero.dashCharges = Math.max(0, hero.dashCharges - 1);
+    if (hero.dashCd <= 0) hero.dashCd = 2.2;
+    hero.beamLockTimer = 0;
     hero.invuln = 0.28;
     hero.state = "dash";
     hero.stateTimer = 0.24;
@@ -2605,6 +2684,7 @@ function startArena(mode) {
   const triggerLuangta = () => {
     if (!battle?.running || hero.hp <= 0) return;
     if (hero.luangtaCd > 0) { showToast(`หลวงตามหาเดียว คูลดาวน์ ${hero.luangtaCd.toFixed(1)} วิ`); return; }
+    playSfx("luangta");
     hero.invuln = Math.max(hero.invuln, 3.5);
     hero.luangtaCd = 25.0;
     // Cleanse all negative status effects!
@@ -2650,7 +2730,7 @@ function startArena(mode) {
     }
     if (it.spRestore) hero.sp = Math.min(hero.maxSp, hero.sp + it.spRestore);
     if (it.atkBuffSec) hero.atkBuffTimer = it.atkBuffSec;
-    if (it.resetDash) hero.dashCd = 0;
+    if (it.resetDash) { hero.dashCharges = 2; hero.dashCd = 0; hero.dashGap = 0; }
     const qEl = root.querySelector("#hud-item-qty");
     if (qEl) qEl.textContent = `×${profile.items[id] || 0}`;
   };
@@ -2943,7 +3023,17 @@ function startArena(mode) {
     if (battle.running) {
       // Cooldowns & timers
       hero.atkCd = Math.max(0, hero.atkCd - dt);
-      hero.dashCd = Math.max(0, hero.dashCd - dt);
+      hero.dashGap = Math.max(0, (hero.dashGap || 0) - dt);
+      hero.beamLockTimer = Math.max(0, (hero.beamLockTimer || 0) - dt);
+      if (hero.dashCharges < 2) {
+        hero.dashCd = Math.max(0, hero.dashCd - dt);
+        if (hero.dashCd <= 0) {
+          hero.dashCharges = Math.min(2, hero.dashCharges + 1);
+          if (hero.dashCharges < 2) hero.dashCd = 2.2;
+        }
+      } else {
+        hero.dashCd = 0;
+      }
       hero.jumpCd = Math.max(0, hero.jumpCd - dt);
       hero.standCd = Math.max(0, hero.standCd - dt);
       hero.petCd = Math.max(0, hero.petCd - dt);
@@ -3057,10 +3147,13 @@ function startArena(mode) {
         hero.dashTime -= dt;
         hero.x += hero.dashDirX * 640 * dt;
         hero.y += hero.dashDirY * 440 * dt;
+      } else if (hero.isCharging || hero.beamLockTimer > 0) {
+        // Stationary charge & beam firing — hero stands firm in skill animation pose!
+        if (hero.isCharging && Math.abs(mx) > 0.15) hero.facing = mx >= 0 ? 1 : -1;
+        hero.state = "skill";
       } else {
-        const moveSlow = hero.isCharging ? 0.68 : 1.0;
-        hero.x += mx * hero.speed * wSpd * moveSlow * dt;
-        hero.y += my * hero.speed * 0.78 * wSpd * moveSlow * dt;
+        hero.x += mx * hero.speed * wSpd * dt;
+        hero.y += my * hero.speed * 0.78 * wSpd * dt;
         if (Math.abs(mx) > 0.08) hero.facing = mx >= 0 ? 1 : -1;
       }
       hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x));
@@ -3083,7 +3176,7 @@ function startArena(mode) {
         hero.vz -= 1280 * dt;
         if (hero.z <= 0) { hero.z = 0; hero.vz = 0; }
       }
-      if (hero.stateTimer <= 0 && hero.dashTime <= 0 && hero.z <= 0) {
+      if (hero.stateTimer <= 0 && hero.dashTime <= 0 && hero.z <= 0 && !hero.isCharging && hero.beamLockTimer <= 0) {
         hero.state = mlen > 0.12 ? "run" : "idle";
       }
       hero.animT += dt;
@@ -3659,10 +3752,12 @@ function startArena(mode) {
     ctx.fillStyle = "#141418";
     ctx.fillRect(0, 0, ARENA_W, ARENA_H);
     const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP;
-    const dayNightScale = battle.isNight ? 0.84 : 1.16;
+    const isDayClear = !battle.isNight && !battle.stageTrans && !(hero.blindTimer > 0) && !(battle.introRevealTimer > 0) && battle.lightScale > 0.96;
+    const dayNightScale = battle.isNight ? 0.88 : 1.16;
     const outerR = Math.round(Math.max(0, (LIGHT_OUTER_RADIUS + flicker) * battle.lightScale * dayNightScale));
-    const inLight = (x, y, pad = 20) => Math.hypot(x - hero.x, y - hero.y) <= outerR * 0.94 + pad;
+    const inLight = (x, y, pad = 20) => isDayClear || Math.hypot(x - hero.x, y - hero.y) <= outerR * 0.94 + pad;
     const lightFade = (x, y) => {
+      if (isDayClear) return 1;
       const d = Math.hypot(x - hero.x, y - hero.y);
       const fadeStart = outerR * 0.62;
       const fadeEnd = outerR * 0.92;
@@ -3994,39 +4089,40 @@ function startArena(mode) {
 
     ctx.restore();
 
-    // Cached Radial Light Radius / Darkness Overlay (distinct Day vs Night atmosphere!)
+    // Cached Radial Light Radius / Darkness Overlay (Day = normal clear picture; Night / Blind / Transition = dark filter!)
     const hx = hero.x - camX;
     const hy = hero.y - camY - 24;
-    if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 3 || lastLightNight !== battle.isNight) {
-      lastLightX = hx;
-      lastLightY = hy;
-      lastLightR = outerR;
-      lastLightNight = battle.isNight;
-      lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
-      if (outerR < 8) {
-        lightCtx.fillStyle = "rgba(5, 5, 10, 1)";
-      } else if (battle.isNight) {
-        const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-        lg.addColorStop(0.0, "rgba(4, 8, 24, 0.04)");
-        lg.addColorStop(0.28, "rgba(4, 8, 24, 0.10)");
-        lg.addColorStop(0.50, "rgba(4, 7, 20, 0.42)");
-        lg.addColorStop(0.72, "rgba(3, 5, 16, 0.78)");
-        lg.addColorStop(0.88, "rgba(3, 5, 14, 0.95)");
-        lg.addColorStop(1.0, "rgba(3, 5, 14, 0.99)");
-        lightCtx.fillStyle = lg;
-      } else {
-        const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-        lg.addColorStop(0.0, "rgba(10, 14, 24, 0)");
-        lg.addColorStop(0.35, "rgba(10, 14, 24, 0)");
-        lg.addColorStop(0.58, "rgba(10, 14, 24, 0.18)");
-        lg.addColorStop(0.78, "rgba(10, 14, 24, 0.48)");
-        lg.addColorStop(0.92, "rgba(10, 14, 24, 0.70)");
-        lg.addColorStop(1.0, "rgba(10, 14, 24, 0.78)");
-        lightCtx.fillStyle = lg;
+    if (!isDayClear) {
+      if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 3 || lastLightNight !== battle.isNight) {
+        lastLightX = hx;
+        lastLightY = hy;
+        lastLightR = outerR;
+        lastLightNight = battle.isNight;
+        lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
+        if (outerR < 8) {
+          lightCtx.fillStyle = "rgba(5, 5, 10, 1)";
+        } else if (battle.isNight) {
+          const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
+          lg.addColorStop(0.0, "rgba(6, 10, 26, 0.14)");
+          lg.addColorStop(0.35, "rgba(5, 9, 24, 0.24)");
+          lg.addColorStop(0.62, "rgba(4, 7, 20, 0.56)");
+          lg.addColorStop(0.86, "rgba(3, 5, 16, 0.80)");
+          lg.addColorStop(1.0, "rgba(3, 5, 14, 0.88)");
+          lightCtx.fillStyle = lg;
+        } else {
+          // Daytime Intro Spotlight / Blind / Transition curtain
+          const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
+          lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
+          lg.addColorStop(0.35, "rgba(5, 5, 10, 0)");
+          lg.addColorStop(0.65, "rgba(5, 5, 10, 0.45)");
+          lg.addColorStop(0.88, "rgba(5, 5, 10, 0.82)");
+          lg.addColorStop(1.0, "rgba(5, 5, 10, 0.94)");
+          lightCtx.fillStyle = lg;
+        }
+        lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
       }
-      lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.drawImage(lightCanvas, 0, 0);
     }
-    ctx.drawImage(lightCanvas, 0, 0);
 
     // Update Golden Compass Arrow pointing toward Conqueror Flag!
     const flagArrow = root.querySelector("#aa-flag-arrow");
@@ -4123,7 +4219,7 @@ function startArena(mode) {
       mask.style.display = val > 0 ? "flex" : "none";
       mask.textContent = val > 0 ? val.toFixed(val < 1 ? 1 : 0) : "";
     };
-    setCd("#btn-act-dash", "#cd-dash", hero.dashCd);
+    setCd("#btn-act-dash", "#cd-dash", hero.dashCharges <= 0 ? hero.dashCd : 0);
     setCd("#btn-act-jump", "#cd-jump", hero.jumpCd);
     setCd("#btn-act-stand", "#cd-stand", hero.standCd);
     setCd("#btn-act-pet", "#cd-pet", hero.petCd);
