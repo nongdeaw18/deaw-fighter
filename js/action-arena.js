@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.23 Beta";
+const GAME_VER = "High School Fighter V.1.24 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1795,7 +1795,7 @@ function startArena(mode) {
   lightCanvas.width = ARENA_W;
   lightCanvas.height = ARENA_H;
   const lightCtx = lightCanvas.getContext("2d");
-  let lastLightX = -9999, lastLightY = -9999, lastLightR = -1;
+  let lastLightX = -9999, lastLightY = -9999, lastLightR = -1, lastLightNight = null;
   let bgPattern = null;
   let bgPatternSrc = "";
 
@@ -1923,6 +1923,7 @@ function startArena(mode) {
     lightScale: 0.46,
     introRevealTimer: 1.65,
     stageTrans: null,
+    dayNightTimer: 45,
     keys: {},
     joyX: 0,
     joyY: 0,
@@ -2055,9 +2056,12 @@ function startArena(mode) {
     const badge = root.querySelector("#hud-time-badge");
     if (badge) {
       const loc = battle.bgIsOutdoor ? "🌳 ภายนอก" : "🏫 ภายใน";
-      badge.textContent = `${loc} · ${battle.isNight ? "🌙" : "☀️"} ${FORCE_WEATHER || battle.bgIsOutdoor ? battle.weather.name : "ปกติ"}`;
+      badge.textContent = battle.isNight
+        ? `${loc} · 🌙 กลางคืน (มอนโหด+25%)`
+        : `${loc} · ☀️ กลางวัน`;
     }
-    // Night darkness is now rendered as a smooth hero-centered spotlight on Canvas!
+    // Night darkness is rendered smoothly on lightCanvas (Day = bright wider view, Night = deep dark!)
+    lastLightNight = null;
     root.querySelector("#aa-night-veil")?.classList.remove("active");
   };
 
@@ -2088,11 +2092,11 @@ function startArena(mode) {
       y: spawnY,
       z: 0,
       facing: -1,
-      hp: Math.round(tpl.hp * hpScale * v.hpMult),
-      maxHp: Math.round(tpl.hp * hpScale * v.hpMult),
-      atk: Math.round(tpl.atk * atkScale * v.atkMult * (affix?.atkMult || 1) * (battle.isNight ? 1.2 : 1.0)),
-      def: tpl.def + (affix?.defBonus || 0),
-      speed: tpl.speed * (affix?.spdMult || 1),
+      hp: Math.round(tpl.hp * hpScale * v.hpMult * (battle.isNight ? 1.25 : 1.0)),
+      maxHp: Math.round(tpl.hp * hpScale * v.hpMult * (battle.isNight ? 1.25 : 1.0)),
+      atk: Math.round(tpl.atk * atkScale * v.atkMult * (affix?.atkMult || 1) * (battle.isNight ? 1.25 : 1.0)),
+      def: tpl.def + (affix?.defBonus || 0) + (battle.isNight ? 2 : 0),
+      speed: tpl.speed * (affix?.spdMult || 1) * (battle.isNight ? 1.15 : 1.0),
       range: tpl.range,
       scale: (tpl.scale || 1) * v.scaleMult,
       variant: v,
@@ -2386,8 +2390,9 @@ function startArena(mode) {
     const vCoin = e.variant?.coinMult || 1.0;
     const vExp = e.variant?.expMult || 1.0;
     const baseCoin = e.role === "boss" ? 160 : e.role === "miniboss" ? 65 : 22;
-    const coins = Math.round(baseCoin * mult * vCoin);
-    const expGain = Math.round((e.role === "boss" ? 120 : e.role === "miniboss" ? 55 : 22) * mult * vExp * (hero.expMult || 1));
+    const nightReward = battle.isNight ? 1.25 : 1.0;
+    const coins = Math.round(baseCoin * mult * vCoin * nightReward);
+    const expGain = Math.round((e.role === "boss" ? 120 : e.role === "miniboss" ? 55 : 22) * mult * vExp * (hero.expMult || 1) * nightReward);
     battle.score += Math.round((e.role === "boss" ? 280 : e.role === "miniboss" ? 120 : 40) * vCoin);
     // Diablo 2–style live EXP & Level Up!
     profile.exp = (profile.exp || 0) + expGain;
@@ -2949,6 +2954,19 @@ function startArena(mode) {
       hero.defBuffTimer = Math.max(0, hero.defBuffTimer - dt);
       hero.blindTimer = Math.max(0, (hero.blindTimer || 0) - dt);
       battle.introRevealTimer = Math.max(0, (battle.introRevealTimer || 0) - dt);
+      // Dynamic Day / Night cycle every 45 seconds!
+      battle.dayNightTimer = (battle.dayNightTimer ?? 45) - dt;
+      if (battle.dayNightTimer <= 0 && !battle.stageTrans) {
+        battle.dayNightTimer = 45;
+        battle.isNight = !battle.isNight;
+        applyEnv(false);
+        showBanner(
+          battle.isNight
+            ? "🌙 เข้าสู่เวลากลางคืน! มอนสเตอร์เก่งขึ้น (+25% เลือด/โจมตี, +15% เร็ว)"
+            : "☀️ รุ่งเช้าแล้ว! ทัศนวิสัยกลับมาสว่างขึ้น",
+          battle.isNight
+        );
+      }
       hero.stateTimer = Math.max(0, hero.stateTimer - dt);
       hero.sp = Math.min(hero.maxSp, hero.sp + dt * (hero.spRegen || 3.8));
       if (hero.hpRegen > 0 && hero.hp > 0) hero.hp = Math.min(hero.maxHp, hero.hp + hero.hpRegen * dt);
@@ -3654,7 +3672,8 @@ function startArena(mode) {
     ctx.fillStyle = "#141418";
     ctx.fillRect(0, 0, ARENA_W, ARENA_H);
     const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP;
-    const outerR = Math.round(Math.max(0, (LIGHT_OUTER_RADIUS + flicker) * battle.lightScale));
+    const dayNightScale = battle.isNight ? 0.84 : 1.16;
+    const outerR = Math.round(Math.max(0, (LIGHT_OUTER_RADIUS + flicker) * battle.lightScale * dayNightScale));
     const inLight = (x, y, pad = 20) => Math.hypot(x - hero.x, y - hero.y) <= outerR * 0.94 + pad;
     const lightFade = (x, y) => {
       const d = Math.hypot(x - hero.x, y - hero.y);
@@ -3988,24 +4007,34 @@ function startArena(mode) {
 
     ctx.restore();
 
-    // Cached Radial Light Radius / Darkness Overlay (redraws only when hero moves or radius shifts)
+    // Cached Radial Light Radius / Darkness Overlay (distinct Day vs Night atmosphere!)
     const hx = hero.x - camX;
     const hy = hero.y - camY - 24;
-    if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 3) {
+    if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 3 || lastLightNight !== battle.isNight) {
       lastLightX = hx;
       lastLightY = hy;
       lastLightR = outerR;
+      lastLightNight = battle.isNight;
       lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
       if (outerR < 8) {
         lightCtx.fillStyle = "rgba(5, 5, 10, 1)";
+      } else if (battle.isNight) {
+        const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
+        lg.addColorStop(0.0, "rgba(4, 8, 24, 0.04)");
+        lg.addColorStop(0.28, "rgba(4, 8, 24, 0.10)");
+        lg.addColorStop(0.50, "rgba(4, 7, 20, 0.42)");
+        lg.addColorStop(0.72, "rgba(3, 5, 16, 0.78)");
+        lg.addColorStop(0.88, "rgba(3, 5, 14, 0.95)");
+        lg.addColorStop(1.0, "rgba(3, 5, 14, 0.99)");
+        lightCtx.fillStyle = lg;
       } else {
         const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-        lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
-        lg.addColorStop(0.25, "rgba(5, 5, 10, 0)");
-        lg.addColorStop(0.45, "rgba(5, 5, 10, 0.25)");
-        lg.addColorStop(0.65, "rgba(5, 5, 10, 0.62)");
-        lg.addColorStop(0.85, "rgba(5, 5, 10, 0.92)");
-        lg.addColorStop(1.0, "rgba(5, 5, 10, 1)");
+        lg.addColorStop(0.0, "rgba(10, 14, 24, 0)");
+        lg.addColorStop(0.35, "rgba(10, 14, 24, 0)");
+        lg.addColorStop(0.58, "rgba(10, 14, 24, 0.18)");
+        lg.addColorStop(0.78, "rgba(10, 14, 24, 0.48)");
+        lg.addColorStop(0.92, "rgba(10, 14, 24, 0.70)");
+        lg.addColorStop(1.0, "rgba(10, 14, 24, 0.78)");
         lightCtx.fillStyle = lg;
       }
       lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
