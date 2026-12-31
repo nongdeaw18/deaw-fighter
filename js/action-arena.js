@@ -33,12 +33,34 @@ import {
 } from "./drop-catalog.js?v=18";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
-import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl } from "./online-rooms.js?v=2";
+import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.29 Beta";
-const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
+const GAME_VER = "High School Fighter V.1.30 Beta";
+let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
+const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
+
+function applyAdminOverrides(cfg) {
+  if (!cfg || typeof cfg !== "object") return;
+  if (cfg.rules && typeof cfg.rules === "object") {
+    ADMIN_RULES = { ...ADMIN_RULES, ...cfg.rules };
+  }
+  const patchList = (list, map) => {
+    if (!map || typeof map !== "object") return;
+    for (const item of list) {
+      const ov = map[item.id];
+      if (!ov || typeof ov !== "object") continue;
+      for (const [k, v] of Object.entries(ov)) {
+        if (v !== undefined && v !== null && v !== "") item[k] = v;
+      }
+    }
+  };
+  patchList(HERO_CLASSES, cfg.heroes);
+  patchList(ENEMY_ROSTER, cfg.enemies);
+  patchList(GEAR_CATALOG, cfg.gears);
+  patchList(GUARDIAN_LIST, cfg.guardians);
+}
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -161,6 +183,7 @@ function defaultProfile() {
     items: { milk: 2, energy: 1, icepop: 1 },
     quickItem: "milk",
     bossLevel: 1,
+    savedWave: { solo: 1, coop: 1 },
     bestWave: { solo: 0, coop: 0 },
     bestScore: { solo: 0, coop: 0, boss: 0, pvp: 0 },
     wins: { boss: 0, pvp: 0 },
@@ -209,6 +232,7 @@ function loadProfile() {
         equipped: { ...base.equipped, ...(raw.equipped || {}) },
         items: { ...base.items, ...(raw.items || {}) },
         ownedStones: Array.isArray(raw.ownedStones) ? [...new Set(["", ...raw.ownedStones])] : [""],
+        savedWave: { ...base.savedWave, ...(raw.savedWave || {}) },
         bestWave: { ...base.bestWave, ...(raw.bestWave || {}) },
         bestScore: { ...base.bestScore, ...(raw.bestScore || {}) },
         wins: { ...base.wins, ...(raw.wins || {}) },
@@ -258,9 +282,12 @@ function recordLb(mode, score, wave) {
     rows.push(row);
   }
   row.title = heroTitle;
+  row.level = profile.level || 1;
+  row.heroClass = profile.heroClass || "fighter";
   row.bestWave[mode] = Math.max(row.bestWave?.[mode] || 0, wave || 0);
   row.bestScore[mode] = Math.max(row.bestScore?.[mode] || 0, score || 0);
   try { localStorage.setItem(LB_KEY, JSON.stringify(rows.slice(0, 40))); } catch {}
+  pushOnlineLb(row);
 }
 
 function computeHeroStats() {
@@ -988,6 +1015,7 @@ function bindAutoFullscreen() {
 function stopLoop() {
   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
   if (activeCleanup) { activeCleanup(); activeCleanup = null; }
+  roomMgr.setFastPoll(false);
   battle = null;
 }
 
@@ -1039,10 +1067,11 @@ function renderLogin() {
     </div>
   `;
 
+  let liveLbRows = loadLocalLb();
   const paintLb = () => {
     const list = root.querySelector("#aa-lb-list");
     if (!list) return;
-    const rows = loadLocalLb()
+    const rows = liveLbRows
       .slice()
       .sort((a, b) => (b.bestScore?.[lbTab] || 0) - (a.bestScore?.[lbTab] || 0));
     list.innerHTML = rows.slice(0, 12).map((r, i) => {
@@ -1058,6 +1087,17 @@ function renderLogin() {
     }).join("");
   };
   paintLb();
+  if (isOnlineConfigured()) {
+    fetchOnlineLb().then((remote) => {
+      if (!Array.isArray(remote) || !remote.length) return;
+      const byName = new Map();
+      for (const r of loadLocalLb()) byName.set(r.username, r);
+      for (const r of remote) byName.set(r.username, r);
+      liveLbRows = Array.from(byName.values());
+      try { localStorage.setItem(LB_KEY, JSON.stringify(liveLbRows.slice(0, 40))); } catch {}
+      paintLb();
+    }).catch(() => {});
+  }
 
   root.querySelectorAll("[data-lb]").forEach((b) => {
     b.onclick = () => {
@@ -1238,7 +1278,7 @@ function renderTeamSetup() {
   };
   roomMgr.onChange((rm) => {
     if (!rm) return;
-    if (rm.status === "started" && !roomMgr.getIsHost() && !battle) {
+    if (rm.status === "started" && !roomMgr.getIsHost() && !battle?.running) {
       selectedMode = rm.mode || selectedMode;
       startArena(selectedMode);
     } else if (root.querySelector("#aa-room-copy") || root.querySelector("#aa-room-create")) {
@@ -1825,7 +1865,12 @@ function renderPrepHub() {
     b.onclick = () => { profile.quickItem = b.dataset.setQuick; saveProfile(); renderPrepHub(); };
   });
   root.querySelector("#aa-prep-back").onclick = renderModeSelect;
-  root.querySelector("#aa-btn-fight").onclick = () => startArena(selectedMode);
+  root.querySelector("#aa-btn-fight").onclick = async () => {
+    if (roomMgr.getCode() && roomMgr.getIsHost()) {
+      try { await roomMgr.startGame(); } catch {}
+    }
+    startArena(selectedMode);
+  };
 }
 
 /* ==================== SCREEN 4: REAL-TIME 2.5D ACTION ARENA ==================== */
@@ -1844,6 +1889,11 @@ function startArena(mode) {
   const initWeather = FORCE_WEATHER
     ? (WEATHER_LIST.find((w) => w.id === FORCE_WEATHER) || WEATHER_LIST[0])
     : WEATHER_LIST[0];
+
+  const startWave = (mode === "solo" || mode === "coop") ? Math.max(1, profile.savedWave?.[mode] || 1) : 1;
+  if (roomMgr.getCode()) roomMgr.setFastPoll(true);
+  const processedHits = new Set();
+  let worldSyncTimer = 0;
 
   root.innerHTML = `
     <div class="aa-outer">
@@ -1868,7 +1918,7 @@ function startArena(mode) {
 
         <!-- Top-Center Wave Pill -->
         <div class="aa-hud-topcenter">
-          <div class="aa-wave-pill" id="hud-wave-pill">${mode === "boss" ? `👑 ล่าบอส Lv.${profile.bossLevel}` : mode === "pvp" ? "🆚 PVP 1 vs 1" : "🌊 WAVE 1"}</div>
+          <div class="aa-wave-pill" id="hud-wave-pill">${mode === "boss" ? `👑 ล่าบอส Lv.${profile.bossLevel}` : mode === "pvp" ? "🆚 PVP" : `♾️ LV.${startWave} · 0/${getWaveGoal(startWave)}`}</div>
         </div>
         <!-- Bottom-Center Boss HP Bar (clears top-left HUD, leaves room between joystick & right buttons) -->
         <div class="aa-boss-bar-wrap" id="hud-boss-wrap" style="display:none;">
@@ -2020,7 +2070,7 @@ function startArena(mode) {
 
   battle = {
     mode,
-    wave: 1,
+    wave: startWave,
     running: true,
     isNight: false,
     weather: initWeather,
@@ -2077,7 +2127,7 @@ function startArena(mode) {
     spawnTimer: 0,
     elapsed: 0,
     nextBossKill: 32,
-    dangerTier: 1,
+    dangerTier: startWave,
     // Hit sparks particles & ambient motes
     particles: [],
     motes: Array.from({ length: 28 }, () => ({
@@ -2148,20 +2198,53 @@ function startArena(mode) {
   battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
-  // Spawn AI Allies based on Team Setup Sub-screen!
+  // Spawn Online Room Teammates first (if in an online room), then fill remaining slots with AI Allies!
   rallyCd = 0; rallyCount = 0; rallyTriggered = false;
-  const allyTotal = mode === "coop"
+  const rmNow = roomMgr.getCode() ? roomMgr.getRoom() : null;
+  const myRoomId = roomMgr.getMyId();
+  const myRoomTeam = rmNow?.members?.[myRoomId]?.team || "A";
+  const remoteMembers = rmNow?.members ? Object.values(rmNow.members).filter((m) => m && m.id !== myRoomId) : [];
+  const remoteAllies = mode === "pvp"
+    ? remoteMembers.filter((m) => (m.team || "A") === myRoomTeam)
+    : remoteMembers;
+  for (let i = 0; i < remoteAllies.length; i++) {
+    const rmM = remoteAllies[i];
+    const allyCls = getClassById(rmM.clsId || "fighter");
+    const allyObj = {
+      isRemote: true,
+      remoteId: rmM.id,
+      name: rmM.name || `เพื่อน #${i + 2}`,
+      x: rmM.x || (hero.x - 85),
+      y: rmM.y || hero.y,
+      facing: rmM.facing || 1,
+      hp: rmM.hp || rmM.maxHp || 200,
+      maxHp: rmM.maxHp || 200,
+      atk: hero.atk,
+      def: hero.def,
+      speed: 220,
+      atkRange: allyCls.atkRange,
+      cls: allyCls,
+      atkCd: 0.5,
+      state: rmM.state || "idle",
+      animT: 0,
+      sheet: null,
+    };
+    loadSheet8x10(allyCls.sheet, allyCls.bgType, allyCls.cols || 8).then((s) => { allyObj.sheet = s; });
+    battle.allies.push(allyObj);
+  }
+  const desiredAllies = mode === "coop"
     ? Math.max(0, coopTeamSize - 1)
     : mode === "boss"
       ? Math.max(0, bossTeamSize - 1)
       : mode === "pvp"
         ? Math.max(0, pvpAllyCount - 1)
         : 0;
-  for (let i = 0; i < allyTotal; i++) {
+  const aiToSpawn = rmNow ? 0 : Math.max(0, desiredAllies - battle.allies.length);
+  for (let i = 0; i < aiToSpawn; i++) {
     const allyCls = HERO_CLASSES[(i + 1) % HERO_CLASSES.length];
     const allyObj = {
       x: hero.x - 85 - (i % 2) * 55,
-      y: hero.y + (i - (allyTotal - 1) / 2) * 78,
+      y: hero.y + (i - (aiToSpawn - 1) / 2) * 78,
       facing: 1,
       hp: Math.round(hero.maxHp * 0.85),
       maxHp: Math.round(hero.maxHp * 0.85),
@@ -2308,7 +2391,44 @@ function startArena(mode) {
     battle.wave = w;
     const wavePill = root.querySelector("#hud-wave-pill");
     if (mode === "pvp") {
-      // Spawn pvpEnemyCount Opponent Heroes (supports 1v1, 2v2, 4v4, and uneven teams like 2v1 or 1v3!)
+      // If playing Online PvP in a room, spawn real remote opposing players from rm.members!
+      const rmPvp = roomMgr.getCode() ? roomMgr.getRoom() : null;
+      const myPId = roomMgr.getMyId();
+      const myPTeam = rmPvp?.members?.[myPId]?.team || "A";
+      const remoteOpps = rmPvp?.members
+        ? Object.values(rmPvp.members).filter((m) => m && m.id !== myPId && (m.team || "B") !== myPTeam)
+        : [];
+      if (remoteOpps.length) {
+        for (let i = 0; i < remoteOpps.length; i++) {
+          const m = remoteOpps[i];
+          const oppCls = getClassById(m.clsId || "fighter");
+          const opp = spawnEnemy({
+            id: "remote_" + m.id,
+            name: `${m.name || "ผู้เล่น"} (${oppCls.name})`,
+            sheet: oppCls.sheet,
+            bgType: oppCls.bgType,
+            cols: oppCls.cols || 8,
+            line: "normal",
+            element: "",
+            archetype: "melee",
+            hp: m.maxHp || 240,
+            atk: 20,
+            def: 4,
+            speed: oppCls.speed,
+            range: oppCls.atkRange,
+            scale: 1.0,
+            role: "boss",
+          }, 1, 1, m.x || (hero.x + 360), m.y || hero.y);
+          opp.isPvp = true;
+          opp.isRemote = true;
+          opp.remoteId = m.id;
+          opp.hp = m.hp || opp.maxHp;
+        }
+        showBanner(`🆚 PvP ออนไลน์! ปะทะผู้เล่นจริง`, true);
+        if (wavePill) { wavePill.textContent = `🆚 PvP ออนไลน์`; wavePill.classList.add("boss"); }
+        return;
+      }
+      // Offline PvP fallback: spawn AI Opponent Heroes
       for (let i = 0; i < pvpEnemyCount; i++) {
         const oppCls = HERO_CLASSES[Math.floor(Math.random() * HERO_CLASSES.length)];
         const oppLine = ["normal", "cyber", "magic"][Math.floor(Math.random() * 3)];
@@ -2457,6 +2577,13 @@ function startArena(mode) {
     const critMult = isCrit ? (1.55 + (af.critBurst || 0) / 100) : 1;
     const dmg = Math.max(4, Math.round((rawDmg * mu.mult - effDef) * critMult));
     e.hp -= dmg;
+    if (roomMgr.getCode()) {
+      if (e.isRemote && e.remoteId) {
+        roomMgr.pushHit({ type: "pvp", targetId: e.remoteId, dmg });
+      } else if (!roomMgr.getIsHost() && (mode === "coop" || mode === "boss")) {
+        roomMgr.pushHit({ type: "pve", dmg });
+      }
+    }
     if (hero.lifesteal > 0 && hero.hp > 0) {
       hero.hp = Math.min(hero.maxHp, hero.hp + Math.max(1, Math.round(dmg * hero.lifesteal)));
       markStatus("lifesteal", 1.8);
@@ -2871,6 +2998,14 @@ function startArena(mode) {
       battle.runCoins += 150;
       battle.score += 220;
     }
+    if (mode === "solo" || mode === "coop") {
+      profile.savedWave = profile.savedWave || { solo: 1, coop: 1 };
+      if (retreated) {
+        profile.savedWave[mode] = Math.max(1, battle.dangerTier || battle.wave || 1);
+      } else if (!victory) {
+        profile.savedWave[mode] = 1; // Only reset to Wave 1 on actual death!
+      }
+    }
     profile.coins += battle.runCoins;
     profile.tickets += battle.runTickets;
     for (const g of battle.runDrops) {
@@ -3184,9 +3319,10 @@ function startArena(mode) {
         }
       }
 
-      // Online Room Rally & Position Sync
+      // Online Room Rally, Remote Players & Combat Hit Sync
       if (roomMgr.getCode()) {
         const rm = roomMgr.getRoom();
+        const myRId = roomMgr.getMyId();
         if (rm?.rallyAt && rm.rallyAt > lastSeenRallyAt && !rallyTriggered && rallyCd <= 0) {
           lastSeenRallyAt = rm.rallyAt;
           rallyTriggered = true;
@@ -3194,10 +3330,65 @@ function startArena(mode) {
           root.querySelector("#btn-act-rally")?.classList.add("counting");
           showBanner("🔥 เพื่อนกดรวมพล! 3...", true);
         }
+        // Smoothly interpolate all remote allies & remote PvP opponents from Firebase room members!
+        if (rm?.members) {
+          for (const a of battle.allies) {
+            if (!a.isRemote) continue;
+            const m = rm.members[a.remoteId];
+            if (!m) continue;
+            a.x += ((m.x ?? a.x) - a.x) * Math.min(1, dt * 10);
+            a.y += ((m.y ?? a.y) - a.y) * Math.min(1, dt * 10);
+            a.facing = m.facing ?? a.facing;
+            a.state = m.state || "idle";
+            a.hp = Math.max(0, m.hp ?? a.hp);
+            a.maxHp = m.maxHp ?? a.maxHp;
+            a.animT += dt;
+          }
+          for (const e of battle.enemies) {
+            if (!e.isRemote) continue;
+            const m = rm.members[e.remoteId];
+            if (!m) continue;
+            e.x += ((m.x ?? e.x) - e.x) * Math.min(1, dt * 10);
+            e.y += ((m.y ?? e.y) - e.y) * Math.min(1, dt * 10);
+            e.facing = m.facing ?? e.facing;
+            e.state = m.state || "idle";
+            if (typeof m.hp === "number" && m.hp < e.hp) e.hp = Math.max(0, m.hp);
+            if (e.hp <= 0 && e.deadTimer <= 0) { e.state = "dead"; e.deadTimer = 0.9; }
+          }
+        }
+        // Process incoming online PvP / Co-op hit events
+        if (rm?.hits && typeof rm.hits === "object") {
+          for (const [hid, hit] of Object.entries(rm.hits)) {
+            if (!hit || hit.from === myRId || processedHits.has(hid)) continue;
+            if (hit.type === "pvp" && hit.targetId === myRId) {
+              processedHits.add(hid);
+              hurtHero(hit.dmg || 10, "", "normal", 0, null);
+              roomMgr.clearHit(hid);
+            } else if (hit.type === "pve" && roomMgr.getIsHost()) {
+              processedHits.add(hid);
+              const target = battle.enemies.find((x) => x.hp > 0 && x.role === "boss") || battle.enemies.find((x) => x.hp > 0);
+              if (target) hurtEnemy(target, hit.dmg || 12, "", "normal", false, 0, 0);
+              roomMgr.clearHit(hid);
+            }
+          }
+        }
+        // Sync wave kills from Host to Guest in Co-op
+        if (!roomMgr.getIsHost() && rm?.world && (mode === "coop" || mode === "boss")) {
+          if (typeof rm.world.waveKills === "number" && rm.world.waveKills > battle.waveKills) {
+            battle.waveKills = rm.world.waveKills;
+          }
+        }
         roomSyncTimer += dt;
-        if (roomSyncTimer >= 0.2) {
+        if (roomSyncTimer >= 0.18) {
           roomSyncTimer = 0;
-          roomMgr.syncHero({ x: Math.round(hero.x), y: Math.round(hero.y), state: hero.state, facing: hero.facing, hp: Math.ceil(hero.hp) });
+          roomMgr.syncHero({ x: Math.round(hero.x), y: Math.round(hero.y), state: hero.state, facing: hero.facing, hp: Math.ceil(hero.hp), maxHp: hero.maxHp });
+        }
+        if (roomMgr.getIsHost() && (mode === "coop" || mode === "boss")) {
+          worldSyncTimer += dt;
+          if (worldSyncTimer >= 0.65) {
+            worldSyncTimer = 0;
+            roomMgr.syncWorld({ wave: battle.dangerTier, waveKills: battle.waveKills });
+          }
         }
       }
 
@@ -3342,6 +3533,7 @@ function startArena(mode) {
       // AI Allies (Co-op & PvP teammates)
       for (const a of battle.allies || []) {
         if (!a || a.hp <= 0) continue;
+        if (a.isRemote) continue;
         a.animT += dt;
         a.atkCd = Math.max(0, a.atkCd - dt);
         const t = findNearestEnemy(hero.x, hero.y, mode === "pvp" ? 999 : getHeroVision());
@@ -3371,6 +3563,7 @@ function startArena(mode) {
           if (e.deadTimer <= 0) battle.enemies.splice(i, 1);
           continue;
         }
+        if (e.isRemote) continue;
         e.stateTimer = Math.max(0, e.stateTimer - dt);
         e.atkCd = Math.max(0, e.atkCd - dt);
         if (e.beamCd > 0) e.beamCd = Math.max(0, e.beamCd - dt);
@@ -3741,15 +3934,16 @@ function startArena(mode) {
         const waveGoal = getWaveGoal(battle.dangerTier);
 
         // If wave kill goal FOR THIS STAGE reached, stop spawning & wait until remaining enemies are cleared
-        if ((battle.waveKills || 0) >= waveGoal) {
-          battle.waveClearReady = true;
-          if (aliveCount === 0 && !battle.portal) {
-            const px = WALK_LEFT + 140 + Math.random() * (WALK_RIGHT - WALK_LEFT - 280);
-            const py = WALK_TOP + 120 + Math.random() * (WALK_BOTTOM - WALK_TOP - 240);
-            battle.portal = { x: px, y: py, animT: 0 };
-            showBanner("🚩 จงค้นหาธงผู้พิชิต!", true);
-          }
-        } else {
+        if (!battle.stageTrans) {
+          if ((battle.waveKills || 0) >= waveGoal) {
+            battle.waveClearReady = true;
+            if (aliveCount === 0 && !battle.portal) {
+              const px = WALK_LEFT + 140 + Math.random() * (WALK_RIGHT - WALK_LEFT - 280);
+              const py = WALK_TOP + 120 + Math.random() * (WALK_BOTTOM - WALK_TOP - 240);
+              battle.portal = { x: px, y: py, animT: 0 };
+              showBanner("🚩 จงค้นหาธงผู้พิชิต!", true);
+            }
+          } else {
           const targetAlive = Math.min(34, 20 + (battle.dangerTier - 1) * 4 + (mode === "coop" ? 2 : 0));
           battle.spawnTimer -= dt;
           if (aliveCount < targetAlive && battle.spawnTimer <= 0) {
@@ -3786,10 +3980,11 @@ function startArena(mode) {
             triggerBossAlert();
             showBanner(`👑 ${bTpl.name} บุกเข้ามาแล้ว!`, true);
           }
+          }
         }
 
         // Update active portal & trigger smooth Spotlight Wave Transition when player touches Flag!
-        if (battle.portal && !battle.stageTrans) {
+        if (battle.portal && !battle.stageTrans && (battle.waveKills || 0) >= waveGoal && aliveCount === 0) {
           battle.portal.animT += dt;
           if (Math.hypot(hero.x - battle.portal.x, hero.y - battle.portal.y) < 76) {
             const nextTier = battle.dangerTier + 1;
@@ -3814,9 +4009,15 @@ function startArena(mode) {
           if (st.phase === "closing" && st.t <= 0) {
             st.phase = "hold";
             st.t = 0.25;
+            battle.portal = null;
             battle.waveClearReady = false;
             battle.dangerTier = st.nextTier;
             battle.wave = battle.dangerTier;
+            if (mode === "solo" || mode === "coop") {
+              profile.savedWave = profile.savedWave || { solo: 1, coop: 1 };
+              profile.savedWave[mode] = battle.dangerTier;
+              saveProfile();
+            }
             battle.waveKills = 0;
             battle.stageBossSpawned = false;
             battle.spawnTimer = 0;
@@ -4265,7 +4466,7 @@ function startArena(mode) {
     }
 
     // Render Solid Prop-Sized Conqueror Flag when wave is cleared
-    if (battle.portal) {
+    if (battle.portal && !battle.stageTrans) {
       const pt = battle.portal;
       const pfSet = battle.fxPortal;
       if (pfSet?.frames?.length) {
@@ -4383,7 +4584,7 @@ function startArena(mode) {
       loaderEl.classList.add("hide");
       setTimeout(() => loaderEl.remove(), 300);
     }
-    spawnWave(1);
+    spawnWave(startWave);
     battle.lastTs = performance.now();
     rafId = requestAnimationFrame(loop);
   });
@@ -4469,6 +4670,8 @@ function checkExternalBrowserGate() {
 
 export function initActionArena(targetEl) {
   root = targetEl || document.getElementById("app") || document.body;
+  applyAdminOverrides(loadLocalAdminConfig());
+  fetchAdminConfig().then(applyAdminOverrides).catch(() => {});
   bindAutoFullscreen();
   if (!checkExternalBrowserGate()) {
     renderLogin();
