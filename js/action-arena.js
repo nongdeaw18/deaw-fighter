@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.48 Beta";
+const GAME_VER = "High School Fighter V.1.49 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2826,6 +2826,12 @@ function startArena(mode) {
       beamChargeTimer: 0,
       beamCd: tpl.isDeawBoss ? 5.5 : tpl.role === "boss" ? 11.0 : 999,
       beamSheetObj: null,
+      slotAngle: ((battle._slotSeq = (battle._slotSeq || 0) + 1) * 2.39996) % (Math.PI * 2),
+      orbitDir: Math.random() < 0.5 ? 1 : -1,
+      dodgeCd: 1.5 + Math.random() * 1.5,
+      dodgeTime: 0,
+      dodgeVy: 0,
+      blitzCd: 2.0 + Math.random() * 2.5,
       deadTimer: 0,
       isPvp: false,
     };
@@ -4239,7 +4245,31 @@ function startArena(mode) {
         }
       }
 
-      // Enemies AI (4 archetypes: melee | ranged | aoe | charger)
+      // Tactical Squad Pattern rotates randomly every ~14s (pincer | blitz | outerRing | surround)
+      const SQUAD_PATTERNS = ["pincer", "blitz", "outerRing", "surround"];
+      if (!battle.squadPattern || (battle.squadPatternTimer = (battle.squadPatternTimer || 0) - dt) <= 0) {
+        battle.squadPattern = SQUAD_PATTERNS[Math.floor(Math.random() * SQUAD_PATTERNS.length)];
+        battle.squadPatternTimer = 14;
+      }
+      // System 3: Attack Token Queue — max 3 non-boss melee engagers rush up close at once; others flank/circle!
+      const engagerSet = new Set();
+      const meleeCands = [];
+      for (let k = 0; k < battle.enemies.length; k++) {
+        const ce = battle.enemies[k];
+        if (!ce || ce.hp <= 0 || ce.isRemote) continue;
+        if (ce.role === "boss" || ce.role === "miniboss" || ce.archetype === "ranged" || ce.archetype === "aoe") {
+          engagerSet.add(ce);
+        } else {
+          meleeCands.push({ ce, d: Math.hypot(ce.x - hero.x, ce.y - hero.y) });
+        }
+      }
+      meleeCands.sort((a, b) => a.d - b.d);
+      const maxMeleeActive = battle.squadPattern === "blitz" ? 2 : 3;
+      for (let k = 0; k < Math.min(maxMeleeActive, meleeCands.length); k++) engagerSet.add(meleeCands[k].ce);
+      const heroBeamThreat = (hero.isCharging && hero.chargeHold > 0.22) || (battle.chargeBeams?.length > 0);
+      let activeBlitzers = battle.enemies.filter((x) => x && x.hp > 0 && x.chargeTime > 0).length;
+
+      // Enemies AI (Flank Slots + 4 Squad Patterns + Charge Scatter Dodge + Attack Queue!)
       for (let i = battle.enemies.length - 1; i >= 0; i--) {
         const e = battle.enemies[i];
         e.animT += dt;
@@ -4329,6 +4359,31 @@ function startArena(mode) {
           continue;
         }
         const effSpeed = e.speed * (e.archetype === "charger" ? 1.42 : 1.0) * (e.chillTimer > 0 ? (e.chillMult || 0.72) : 1.0);
+        e.dodgeCd = Math.max(0, (e.dodgeCd || 0) - dt);
+        e.blitzCd = Math.max(0, (e.blitzCd || 0) - dt);
+
+        // Charge Scatter / Vertical Beam Dodge when player charges or fires straight beam!
+        if (e.dodgeTime > 0) {
+          e.dodgeTime -= dt;
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + e.dodgeVy * dt));
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (e.orbitDir || 1) * 70 * dt));
+          e.state = "jump";
+          continue;
+        }
+        if (heroBeamThreat && e.dodgeCd <= 0 && e.chargeTime <= 0 && e.beamChargeTimer <= 0) {
+          const inFront = (e.x - hero.x) * hero.facing > 15 && Math.abs(e.x - hero.x) < 480;
+          if (inFront && Math.abs(e.y - hero.y) < 76) {
+            const dodgeChance = e.role === "boss" ? 0.55 : 0.68;
+            e.dodgeCd = 3.6 + Math.random() * 1.4;
+            if (Math.random() < dodgeChance) {
+              const dirY = e.y >= hero.y ? (e.y < WALK_BOTTOM - 70 ? 1 : -1) : (e.y > WALK_TOP + 70 ? -1 : 1);
+              e.dodgeVy = dirY * 330;
+              e.dodgeTime = 0.34;
+              e.state = "jump";
+              continue;
+            }
+          }
+        }
 
         if (e.chargeTime > 0) {
           e.chargeTime -= dt;
@@ -4348,14 +4403,14 @@ function startArena(mode) {
           continue;
         }
 
-        // Enemy soft separation (prevents stacking into one blob!)
+        // Stronger enemy separation (prevents conga lines & stacking into one blob!)
         for (let j = i - 1; j >= 0; j--) {
           const o = battle.enemies[j];
           if (!o || o.hp <= 0) continue;
           const sx = e.x - o.x, sy = e.y - o.y;
           const sd = Math.hypot(sx, sy);
-          if (sd > 0 && sd < 42) {
-            const push = (42 - sd) * 0.25;
+          if (sd > 0 && sd < 58) {
+            const push = (58 - sd) * 0.28;
             e.x += (sx / sd) * push;
             e.y += (sy / sd) * push;
             o.x -= (sx / sd) * push;
@@ -4372,20 +4427,74 @@ function startArena(mode) {
           continue;
         }
 
-        if (e.archetype === "ranged" && d < 165) {
-          // Kite backward to maintain safe shooting distance!
-          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x - (dx / d) * effSpeed * 0.9 * dt));
-          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y - (dy / d) * effSpeed * 0.72 * dt));
+        // Slowly rotate personal flank slot so enemies continuously weave & surround!
+        e.slotAngle = (e.slotAngle || 0) + (e.orbitDir || 1) * 0.42 * dt;
+        const pat = battle.squadPattern || "surround";
+        const hasToken = engagerSet.has(e);
+
+        // Compute tactical target coordinates instead of marching straight at (hero.x, hero.y)!
+        let targetAngle = e.slotAngle;
+        if (pat === "pincer") {
+          // Bias to left/right flanking arcs (+top/bottom offset so they pinch from 2 sides!)
+          const sideBase = Math.cos(e.slotAngle) >= 0 ? 0 : Math.PI;
+          targetAngle = sideBase + (e.orbitDir || 1) * (0.48 + 0.25 * Math.sin(e.animT * 1.3));
+        } else if (pat === "outerRing" && (e.archetype === "ranged" || e.archetype === "aoe")) {
+          // Spread ranged/AoE cleanly to the 4 outer diagonal corners!
+          const cornerIdx = Math.abs(Math.round(e.slotAngle / (Math.PI / 2))) % 4;
+          targetAngle = (cornerIdx * Math.PI / 2) + Math.PI / 4;
+        }
+
+        // Pattern: Scatter & Blitz — waiting enemies spread out, then take turns diagonal-dashing in 1-2 at a time!
+        if (pat === "blitz" && !hasToken && e.blitzCd <= 0 && activeBlitzers < 2 && d > 130 && d < 360 && e.role === "mob") {
+          e.blitzCd = 4.2 + Math.random() * 2.0;
+          activeBlitzers++;
+          e.chargeVx = (dx / d) * 620;
+          e.chargeVy = (dy / d) * 480;
+          e.chargeTime = 0.36;
+          e.state = "dash";
+          continue;
+        }
+
+        if (e.archetype === "ranged" && d < 185) {
+          // Kite backward + strafe sideways to hold outer shooting perimeter!
+          const kx = -(dx / d) * 0.78 + (-dy / d) * (e.orbitDir || 1) * 0.52;
+          const ky = -(dy / d) * 0.68 + (dx / d) * (e.orbitDir || 1) * 0.52;
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + kx * effSpeed * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + ky * effSpeed * 0.82 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
-        } else if (e.archetype === "aoe" && d < 210 && e.atkCd > 0.4) {
+        } else if (e.archetype === "ranged" && d > 210 && e.atkCd > 0.35) {
+          // Orbit toward personal outer corner while reloading!
+          const desiredR = Math.min(320, e.range * 0.92);
+          const gx = hero.x + Math.cos(targetAngle) * desiredR;
+          const gy = hero.y + Math.sin(targetAngle) * desiredR * 0.72;
+          const gdx = gx - e.x, gdy = gy - e.y, gd = Math.hypot(gdx, gdy) || 1;
+          if (gd > 26) {
+            e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (gdx / gd) * effSpeed * 0.85 * dt));
+            e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (gdy / gd) * effSpeed * 0.72 * dt));
+            if (e.stateTimer <= 0) e.state = "walk";
+          }
+        } else if (e.archetype === "aoe" && d < 215 && e.atkCd > 0.4) {
           // Strafe / orbit outside while preparing AoE!
-          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (-dy / d) * effSpeed * 0.65 * dt));
-          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (dx / d) * effSpeed * 0.52 * dt));
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (-dy / d) * (e.orbitDir || 1) * effSpeed * 0.72 * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (dx / d) * (e.orbitDir || 1) * effSpeed * 0.58 * dt));
+          if (e.stateTimer <= 0) e.state = "walk";
+        } else if (!hasToken) {
+          // Waiting in Attack Queue: circle & weave at outer ring (185-245px) ready to flank!
+          const holdR = pat === "blitz" ? 245 : 195;
+          const gx = hero.x + Math.cos(targetAngle) * holdR;
+          const gy = hero.y + Math.sin(targetAngle) * holdR * 0.72;
+          const gdx = gx - e.x, gdy = gy - e.y, gd = Math.hypot(gdx, gdy) || 1;
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (gdx / gd) * effSpeed * 0.88 * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (gdy / gd) * effSpeed * 0.75 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
         } else if (d > e.range) {
-          const flank = e.archetype === "melee" ? Math.sin(e.animT * 1.4 + i) * 0.22 : 0;
-          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + ((dx / d) - (dy / d) * flank) * effSpeed * dt));
-          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + ((dy / d) + (dx / d) * flank) * effSpeed * 0.78 * dt));
+          // Active engager curves toward its personal flank slot around hero (never straight conga line!)
+          const slotR = Math.max(36, e.range * 0.75);
+          const gx = hero.x + Math.cos(targetAngle) * slotR;
+          const gy = hero.y + Math.sin(targetAngle) * slotR * 0.65;
+          const gdx = gx - e.x, gdy = gy - e.y, gd = Math.hypot(gdx, gdy) || 1;
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (gdx / gd) * effSpeed * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (gdy / gd) * effSpeed * 0.82 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
         } else if (e.atkCd <= 0) {
           if (e.archetype === "melee") {
