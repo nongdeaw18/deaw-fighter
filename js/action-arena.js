@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.46 Beta";
+const GAME_VER = "High School Fighter V.1.47 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -1487,14 +1487,23 @@ function renderPrepHub() {
     </div>`;
   };
 
+  const currencyHtml = `
+    <div class="aa-currency-inline">
+      <span class="aa-pill-money" title="เหรียญทอง">💰 ${profile.coins}</span>
+      <span class="aa-pill-money aa-pill-ticket" title="ตั๋วตีบวกฟรี">🎟️ ตั๋ว ${profile.tickets}</span>
+    </div>`;
+
   let previewSt = null;
   let bodyHtml = "";
   if (prepTab === "hero") {
     const isLocked = Boolean(profile.lockedHero);
     const swapReady = Boolean(profile.guardianSwapReady);
     bodyHtml = `<div class="aa-prep-scroll">
-      ${isLocked ? `<div style="padding:7px 12px;margin-bottom:8px;border-radius:10px;background:rgba(120,53,15,0.55);border:1.5px solid #f59e0b;color:#fde68a;font-size:11.5px;font-weight:900;text-align:center;">🔒 ล็อกฮีโร่แล้ว — ${swapReady ? "📖 มีสิทธิ์เปลี่ยนครูผู้พิทักษ์ 1 ครั้ง! เลือกครูที่ต้องการได้เลย" : `ครูผู้พิทักษ์ Lv.${profile.guardianLevel || 1} (ซื้อหนังสือเปลี่ยน/เพิ่มสกิลได้ที่สหกรณ์)`}</div>` : ""}
-      <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">1) เลือกฮีโร่ (1 ตัว — ธาตุเลือกจากหินในสหกรณ์)${isLocked ? " 🔒" : ""}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+        <div style="font-size:12px;font-weight:900;color:#fde68a;">1) เลือกฮีโร่ (1 ตัว — ธาตุเลือกจากหินในสหกรณ์)${isLocked ? " 🔒" : ""}</div>
+        ${currencyHtml}
+      </div>
+      ${isLocked ? `<div style="padding:5px 10px;margin-bottom:6px;border-radius:9px;background:rgba(120,53,15,0.55);border:1.5px solid #f59e0b;color:#fde68a;font-size:11px;font-weight:900;text-align:center;">🔒 ล็อกฮีโร่แล้ว — ${swapReady ? "📖 มีสิทธิ์เปลี่ยนครูผู้พิทักษ์ 1 ครั้ง! เลือกครูที่ต้องการได้เลย" : `ครูผู้พิทักษ์ Lv.${profile.guardianLevel || 1} (ซื้อหนังสือเปลี่ยน/เพิ่มสกิลได้ที่สหกรณ์)`}</div>` : ""}
       <div class="aa-cards-4" style="margin-bottom:10px;">
         ${HERO_CLASSES.map((c) => `
           <button type="button" class="aa-choice-card ${profile.heroClass === c.id ? "selected" : ""}" data-pick-cls="${c.id}" ${isLocked && profile.heroClass !== c.id ? `disabled style="opacity:0.42;cursor:not-allowed;"` : ""}>
@@ -1617,31 +1626,32 @@ function renderPrepHub() {
         </div>`;
     }
 
+    const renderStoneBtn = (el, attrName, activeEl) => {
+      const eo = ELEMENTS[el] || ELEMENTS[""];
+      const stObj = STONE_CATALOG.find((s) => s.element === el) || STONE_CATALOG[0];
+      return `<button type="button" class="aa-stone-ico ${activeEl === el ? "active" : ""}" ${attrName}="${el}" title="${esc(eo.name)}">
+        <img src="${esc(stObj.img)}" alt="${esc(eo.name)}">
+      </button>`;
+    };
+
     bodyHtml = `
       <div class="aa-prep-fixed">
-        <div class="aa-subtabs">
-          ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"]].map(([k, lbl]) => `
-            <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
-          `).join("")}
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px;padding:5px 8px;border-radius:10px;background:rgba(2,6,23,0.72);border:1px solid #334155;">
-          <div style="flex:1;min-width:140px;">
-            <small style="color:#fde68a;font-weight:800;">💎 หินธาตุอาวุธ:</small>
-            <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
-              ${profile.ownedStones.map((el) => {
-                const eo = ELEMENTS[el] || ELEMENTS[""];
-                return `<button type="button" class="aa-subtab ${profile.weaponStone === el ? "active" : ""}" data-wstone="${el}">${eo.icon}${eo.name}</button>`;
-              }).join("")}
-            </div>
+        <div class="aa-subtabs-row">
+          <div class="aa-subtabs">
+            ${[["all", "ทั้งหมด"], ["weapon", "⚔️ อาวุธ"], ["armor", "🛡️ เกราะ"], ["boots", "👟 รองเท้า"], ["pet", "🐾 สัตว์เลี้ยง"]].map(([k, lbl]) => `
+              <button type="button" class="aa-subtab ${gearSub === k ? "active" : ""}" data-gsub="${k}">${lbl}</button>
+            `).join("")}
           </div>
-          <div style="flex:1;min-width:140px;">
-            <small style="color:#7dd3fc;font-weight:800;">🛡️ หินธาตุเกราะ:</small>
-            <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px;">
-              ${profile.ownedStones.map((el) => {
-                const eo = ELEMENTS[el] || ELEMENTS[""];
-                return `<button type="button" class="aa-subtab ${profile.armorStone === el ? "active" : ""}" data-astone="${el}">${eo.icon}${eo.name}</button>`;
-              }).join("")}
-            </div>
+          ${currencyHtml}
+        </div>
+        <div class="aa-stone-bar">
+          <div class="aa-stone-group">
+            <small style="color:#fde68a;">💎 อาวุธ:</small>
+            ${profile.ownedStones.map((el) => renderStoneBtn(el, "data-wstone", profile.weaponStone)).join("")}
+          </div>
+          <div class="aa-stone-group">
+            <small style="color:#7dd3fc;">🛡️ เกราะ:</small>
+            ${profile.ownedStones.map((el) => renderStoneBtn(el, "data-astone", profile.armorStone)).join("")}
           </div>
         </div>
         ${detailHtml}
@@ -1866,10 +1876,13 @@ function renderPrepHub() {
 
     bodyHtml = `
       <div class="aa-prep-fixed">
-        <div class="aa-subtabs">
-          ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["items", "🧪 ไอเทม"]].map(([k, lbl]) => `
-            <button type="button" class="aa-subtab ${shopSub === k ? "active" : ""}" data-ssub="${k}">${lbl}</button>
-          `).join("")}
+        <div class="aa-subtabs-row">
+          <div class="aa-subtabs">
+            ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["items", "🧪 ไอเทม"]].map(([k, lbl]) => `
+              <button type="button" class="aa-subtab ${shopSub === k ? "active" : ""}" data-ssub="${k}">${lbl}</button>
+            `).join("")}
+          </div>
+          ${currencyHtml}
         </div>
         ${shopDetailHtml}
       </div>
@@ -1902,9 +1915,11 @@ function renderPrepHub() {
         <img class="aa-bg" src="${STAGE_BGS[2]}" alt="">
         <div class="aa-prep-wrap">
           <aside class="aa-prep-left" data-ui-win="lobby">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <b style="color:#fde047;font-size:13px;">${modeInfo.icon} ${modeInfo.name}</b>
-              <span style="font-size:10px;color:#7dd3fc;font-weight:800;">${selectedMode === "boss" ? `Lv.${profile.bossLevel}` : (selectedMode === "pvp" ? "1v1" : `Best W${profile.bestWave[selectedMode] || 0}`)}</span>
+            <div style="text-align:center;">
+              <div class="aa-mode-ribbon">
+                <span>${modeInfo.icon} ${modeInfo.name}</span>
+                <span class="aa-mode-ribbon-sub">${selectedMode === "boss" ? `Lv.${profile.bossLevel}` : (selectedMode === "pvp" ? "1v1" : `Best W${profile.bestWave[selectedMode] || 0}`)}</span>
+              </div>
             </div>
             <div class="aa-hero-stage">
               <img src="${esc(cls.portrait)}" alt="${esc(cls.name)}">
@@ -1939,14 +1954,10 @@ function renderPrepHub() {
               <button type="button" class="aa-prep-tab ${prepTab === "gear" ? "active" : ""}" data-ptab="gear">🎒 กระเป๋านักเรียน${showDot ? `<span class="aa-dot-badge"></span>` : ""}</button>
               <button type="button" class="aa-prep-tab ${prepTab === "shop" ? "active" : ""}" data-ptab="shop">🏪 สหกรณ์</button>
             </div>
-            <div class="aa-currency-strip">
-              <span class="aa-pill-money" title="เหรียญทอง">💰 ${profile.coins}</span>
-              <span class="aa-pill-money aa-pill-ticket" title="ตั๋วตีบวกฟรี">🎟️ ตั๋ว ${profile.tickets}</span>
-            </div>
             <div class="aa-prep-body">${bodyHtml}</div>
             <div class="aa-prep-foot">
-              <button type="button" id="aa-prep-back" class="aa-img-btn aa-btn-back" style="width:108px;height:40px;" title="เปลี่ยนโหมด">เปลี่ยนโหมด</button>
-              <button type="button" id="aa-btn-fight" class="aa-img-btn aa-btn-green" style="height:44px;padding:0 26px;font-size:15px;" data-ui-btn="btnPlayGame">
+              <button type="button" id="aa-prep-back" class="aa-img-btn aa-btn-back" style="width:94px;height:32px;font-size:11px;" title="เปลี่ยนโหมด">เปลี่ยนโหมด</button>
+              <button type="button" id="aa-btn-fight" class="aa-img-btn aa-btn-green" style="height:34px;padding:0 20px;font-size:13px;" data-ui-btn="btnPlayGame">
                 ▶ เริ่ม${modeInfo.name}!
               </button>
             </div>
