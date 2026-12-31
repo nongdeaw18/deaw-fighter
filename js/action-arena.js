@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=24";
+} from "./drop-catalog.js?v=25";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.47 Beta";
+const GAME_VER = "High School Fighter V.1.48 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -176,6 +176,7 @@ function defaultProfile() {
       armor: "n_a_1",
       boots: "n_b_1",
       pet: "pet_dog",
+      spirit: "",
     },
     ownedStones: [""],
     weaponStone: "",
@@ -221,7 +222,17 @@ function ensureBagMigrated(p) {
     }
   }
   p.equipped ??= {};
-  for (const slot of ["weapon", "armor", "boots", "pet"]) {
+  // Migrate if a Spirit Companion was previously equipped in the physical "pet" slot!
+  if (p.equipped.pet) {
+    const curPetInst = (p.gearBag || []).find((x) => x.uid === p.equipped.pet || x.id === p.equipped.pet);
+    const curPetG = curPetInst ? getGearById(curPetInst.id) : null;
+    if (curPetG?.slot === "spirit") {
+      if (!p.equipped.spirit) p.equipped.spirit = curPetInst.uid;
+      const physPet = (p.gearBag || []).find((x) => getGearById(x.id)?.slot === "pet");
+      p.equipped.pet = physPet ? physPet.uid : "";
+    }
+  }
+  for (const slot of ["weapon", "armor", "boots", "pet", "spirit"]) {
     const val = p.equipped[slot];
     if (!val) continue;
     if (!p.gearBag.some((x) => x.uid === val)) {
@@ -230,6 +241,8 @@ function ensureBagMigrated(p) {
       else if (slot === "pet") {
         const fb = p.gearBag.find((x) => getGearById(x.id)?.slot === "pet");
         p.equipped.pet = fb ? fb.uid : "";
+      } else if (slot === "spirit") {
+        p.equipped.spirit = "";
       }
     }
   }
@@ -319,28 +332,32 @@ function computeHeroStats(previewOverride = null) {
   const aInst = pickInst("armor");
   const bInst = pickInst("boots");
   const pInst = pickInst("pet");
+  const sInst = pickInst("spirit");
   const w = wInst ? getGearById(wInst.id) : null;
   const a = aInst ? getGearById(aInst.id) : null;
   const b = bInst ? getGearById(bInst.id) : null;
   const p = pInst ? getGearById(pInst.id) : null;
+  const s = sInst ? getGearById(sInst.id) : null;
 
   const wLv = wInst?.lv || 0;
   const aLv = aInst?.lv || 0;
   const bLv = bInst?.lv || 0;
   const pLv = pInst?.lv || 0;
+  const sLv = sInst?.lv || 0;
 
   const wMult = getUpgradeMult(wLv);
   const aMult = getUpgradeMult(aLv);
   const bMult = getUpgradeMult(bLv);
   const pMult = getUpgradeMult(pLv);
+  const sMult = getUpgradeMult(sLv);
 
   const lv = Math.max(1, Number(profile.level || 1));
-  let hp = cls.hp + (lv - 1) * 18 + Math.round((a?.hp || 0) * aMult) + Math.round((p?.hp || 0) * pMult);
+  let hp = cls.hp + (lv - 1) * 18 + Math.round((a?.hp || 0) * aMult) + Math.round((p?.hp || 0) * pMult) + Math.round((s?.hp || 0) * sMult);
   let sp = cls.sp + (lv - 1) * 6 + Math.round((w?.sp || 0) * wMult) + Math.round((a?.sp || 0) * aMult) + Math.round((b?.sp || 0) * bMult);
-  let atk = cls.atk + (lv - 1) * 3 + Math.round((w?.atk || 0) * wMult) + Math.round((p?.atk || 0) * pMult);
-  let def = cls.def + Math.floor((lv - 1) * 0.6) + Math.round((w?.def || 0) * wMult) + Math.round((a?.def || 0) * aMult) + Math.round((b?.def || 0) * bMult) + Math.round((p?.def || 0) * pMult);
-  let speed = cls.speed + Math.round((b?.speed || 0) * bMult) + (p?.speed || 0);
-  let crit = cls.critChance + (w?.crit || 0) + (a?.crit || 0) + (b?.crit || 0) + (p?.crit || 0);
+  let atk = cls.atk + (lv - 1) * 3 + Math.round((w?.atk || 0) * wMult) + Math.round((p?.atk || 0) * pMult) + Math.round((s?.atk || 0) * sMult);
+  let def = cls.def + Math.floor((lv - 1) * 0.6) + Math.round((w?.def || 0) * wMult) + Math.round((a?.def || 0) * aMult) + Math.round((b?.def || 0) * bMult) + Math.round((p?.def || 0) * pMult) + Math.round((s?.def || 0) * sMult);
+  let speed = cls.speed + Math.round((b?.speed || 0) * bMult) + (p?.speed || 0) + (s?.speed || 0);
+  let crit = cls.critChance + (w?.crit || 0) + (a?.crit || 0) + (b?.crit || 0) + (p?.crit || 0) + (s?.crit || 0);
   let atkRange = cls.atkRange + (w?.range || 0);
   let hpRegen = (b?.hpRegen || 0) + (a?.hpRegen || 0);
   let spRegen = 3.8;
@@ -349,7 +366,7 @@ function computeHeroStats(previewOverride = null) {
   let atkPct = 0;
   const affixes = { stun: 0, stealth: 0, poison: 0, chill: 0, burn: 0, critBurst: 0, reflect: 0, pierce: 0 };
 
-  for (const inst of [wInst, aInst, bInst, pInst]) {
+  for (const inst of [wInst, aInst, bInst, pInst, sInst]) {
     for (const af of inst?.affixes || []) {
       if (af.id === "atkPct") atkPct += af.val / 100;
       if (af.id === "crit") crit += af.val / 100;
@@ -394,10 +411,12 @@ function computeHeroStats(previewOverride = null) {
     armor: a,
     boots: b,
     pet: p,
+    spirit: s,
     weaponLv: wLv,
     armorLv: aLv,
     bootsLv: bLv,
     petLv: pLv,
+    spiritLv: sLv,
   };
 }
 
@@ -989,7 +1008,7 @@ function renderRadarSvg(st) {
 }
 
 function canAnyUpgrade() {
-  return ["weapon", "armor", "boots", "pet"].some((slot) => {
+  return ["weapon", "armor", "boots", "pet", "spirit"].some((slot) => {
     const inst = getEquippedInst(slot);
     if (!inst) return false;
     const g = getGearById(inst.id);
@@ -1478,6 +1497,27 @@ function renderPrepHub() {
   const slotIcon = (slot) => {
     const inst = getEquippedInst(slot);
     const g = inst ? getGearById(inst.id) : null;
+    if (slot === "pet") {
+      const spInst = getEquippedInst("spirit");
+      const spG = spInst ? getGearById(spInst.id) : null;
+      if (g && spG) {
+        const spLv = spInst?.lv || 0;
+        const pLv = inst?.lv || 0;
+        const maxLv = Math.max(pLv, spLv);
+        return `<div class="aa-mini-slot paired" style="border-color:#facc15;" data-jump-slot="pet" title="${esc(g.name)} + ${esc(spG.name)}">
+          <img class="aa-pair-pet" src="${esc(g.img)}" alt="${esc(g.name)}">
+          <img class="aa-pair-spirit" src="${esc(spG.img)}" alt="${esc(spG.name)}">
+          ${maxLv > 0 ? `<span class="aa-plus-tag ${plusTagClass(maxLv)}">+${maxLv}</span>` : ""}
+        </div>`;
+      }
+      if (!g && spG) {
+        const spLv = spInst?.lv || 0;
+        return `<div class="aa-mini-slot" style="border-color:#facc15;" data-jump-slot="pet" title="${esc(spG.name)}">
+          <img src="${esc(spG.img)}" alt="">
+          ${spLv > 0 ? `<span class="aa-plus-tag ${plusTagClass(spLv)}">+${spLv}</span>` : ""}
+        </div>`;
+      }
+    }
     if (!g) return `<div class="aa-mini-slot" data-jump-slot="${slot}"><span style="font-size:16px;opacity:.45;">${slot === "weapon" ? "⚔️" : slot === "armor" ? "🛡️" : slot === "boots" ? "👟" : "🐾"}</span></div>`;
     const lv = inst?.lv || 0;
     const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
@@ -1542,7 +1582,7 @@ function renderPrepHub() {
     unreadDrop = false;
     const rawOwned = (profile.gearBag || [])
       .map((inst) => ({ inst, g: getGearById(inst.id) }))
-      .filter(({ g }) => g && (gearSub === "all" || g.slot === gearSub))
+      .filter(({ g }) => g && (gearSub === "all" || g.slot === gearSub || (gearSub === "pet" && g.slot === "spirit")))
       .filter(({ g }) => g.slot !== "weapon" || !g.cls || g.cls === profile.heroClass);
 
     // Group duplicates by gear ID so bag shows 1 stacked tile with ×N count instead of many repeated rows!
@@ -1694,7 +1734,7 @@ function renderPrepHub() {
     const shopEntries = [];
     let bossEntries = [];
     if (shopSub === "gear") {
-      const shopBuyList = GEAR_CATALOG.filter((g) => !g.bossOnly && g.slot !== "pet" && (g.slot !== "weapon" || g.cls === profile.heroClass))
+      const shopBuyList = GEAR_CATALOG.filter((g) => !g.bossOnly && g.slot !== "pet" && g.slot !== "spirit" && (g.slot !== "weapon" || g.cls === profile.heroClass))
         .sort((a, b) => a.line.localeCompare(b.line) || a.tier - b.tier);
       const lineCount = { normal: 0, cyber: 0, magic: 0 };
       for (const g of shopBuyList) {
@@ -1716,11 +1756,11 @@ function renderPrepHub() {
         shopEntries.push({ key: `stone:${s.element}`, kind: "stone", s });
       }
     } else if (shopSub === "pets") {
-      for (const g of GEAR_CATALOG.filter((x) => x.slot === "pet" && !x.isSpirit)) {
+      for (const g of GEAR_CATALOG.filter((x) => x.slot === "pet")) {
         shopEntries.push({ key: `gear:${g.id}`, kind: "gear", g, isV2: false });
       }
-      // Show Spirit Companions (purchasable in สหกรณ์, never drop!)
-      bossEntries = GEAR_CATALOG.filter((x) => x.slot === "pet" && x.isSpirit)
+      // Show Spirit Companions (separate "spirit" slot paired with physical pet, purchasable in สหกรณ์!)
+      bossEntries = GEAR_CATALOG.filter((x) => x.slot === "spirit")
         .map((g) => ({ key: `gear:${g.id}`, kind: "gear", g, isV2: false }));
     } else {
       for (const it of ITEM_CATALOG.filter((x) => x.cat !== "guardian")) {
@@ -2590,8 +2630,9 @@ function startArena(mode) {
   if (battle.petUnit && hStats.pet?.sheet) {
     deferredTasks.unshift(() => loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; }));
   }
-  if (hStats.pet?.spiritFx) {
-    deferredTasks.unshift(() => loadPowerStrip4x1(hStats.pet.spiritFx, 4).then((ps) => { if (battle) battle.petSpiritStrip = ps; }));
+  const activeSpirit = hStats.spirit || (hStats.pet?.isSpirit ? hStats.pet : null);
+  if (activeSpirit?.spiritFx) {
+    deferredTasks.unshift(() => loadPowerStrip4x1(activeSpirit.spiritFx, 4).then((ps) => { if (battle) battle.petSpiritStrip = ps; }));
   }
   if (guardian.powerFx) deferredTasks.push(() => loadPowerStrip4x1(guardian.powerFx).then((ps) => { if (battle) battle.guardianPowerStrip = ps; }));
   for (const eTpl of ENEMY_ROSTER) {
@@ -3353,62 +3394,67 @@ function startArena(mode) {
 
   const triggerPet = (isAutoSpirit = false) => {
     const pet = hStats.pet;
-    if (!battle?.running || !pet || hero.hp <= 0) return;
+    const spirit = hStats.spirit || null;
+    if (!battle?.running || (!pet && !spirit) || hero.hp <= 0) return;
     if (!isAutoSpirit && hero.petCd > 0) return;
-    if (!isAutoSpirit) hero.petCd = pet.cd || 9;
+    const active = spirit || pet;
+    if (!isAutoSpirit) hero.petCd = (pet?.cd || spirit?.cd || 9);
     const pu = battle.petUnit;
-    const pLv = hStats.petLv || 0;
+    const pLv = spirit ? (hStats.spiritLv || 0) : (hStats.petLv || 0);
     const pMult = getUpgradeMult(pLv);
-    if (pu) { pu.skillAnim = 0.72; pu.state = "skill"; }
-    // Spirit Companion ("เพื่อนผู้พิทักษ์") attacks in a half-Guardian radius circle with elemental 4x1 vortex FX!
+    // Physical pet plays its skill animation while Spirit Companion bursts out like Guardian Teacher!
+    if (pu) { pu.skillAnim = 0.78; pu.state = "skill"; }
     const spiritR = Math.round((guardian?.radius || 200) * 0.5);
     const fxX = pu ? pu.x : hero.x + hero.facing * 48;
     const fxY = pu ? pu.y : hero.y - 12;
     battle.petFx = {
       x: fxX,
       y: fxY,
-      life: 1.15,
-      maxLife: 1.15,
+      life: 1.2,
+      maxLife: 1.2,
       r: spiritR,
-      img: loadSimpleImg(pet.img),
-      spiritStrip: battle.petSpiritStrip || null,
-      isSpirit: Boolean(pet.isSpirit),
-      element: pet.element || "",
+      img: loadSimpleImg((spirit || pet).img),
+      spiritStrip: spirit ? (battle.petSpiritStrip || null) : null,
+      isSpirit: Boolean(spirit),
+      element: spirit?.element || "",
     };
-    if (pet.healPct) {
-      const h = Math.round(hero.maxHp * pet.healPct * (isAutoSpirit ? 0.5 : 1));
+    const healPct = (spirit?.healPct || 0) + (!isAutoSpirit ? (pet?.healPct || 0) : 0);
+    if (healPct > 0) {
+      const h = Math.round(hero.maxHp * healPct * (isAutoSpirit ? 0.55 : 1));
       hero.hp = Math.min(hero.maxHp, hero.hp + h);
       addPopup(hero.x, hero.y - 94, `🐾 +${h} HP`, "#4ade80", 17);
-      if (pet.isSpirit && pet.element === "light") {
+      if (spirit?.element === "light") {
         hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0; hero.stunTimer = 0;
       }
     }
-    if (pet.spRestore) {
-      const spAdd = Math.round(pet.spRestore * (isAutoSpirit ? 0.5 : 1));
+    const spRestore = (spirit?.spRestore || 0) + (!isAutoSpirit ? (pet?.spRestore || 0) : 0);
+    if (spRestore > 0) {
+      const spAdd = Math.round(spRestore * (isAutoSpirit ? 0.55 : 1));
       hero.sp = Math.min(hero.maxSp, hero.sp + spAdd);
       addPopup(hero.x, hero.y - 110, `🐾 +${spAdd} SP`, "#38bdf8", 16);
     }
-    if (pet.defBuff) hero.defBuffTimer = Math.max(hero.defBuffTimer || 0, 6.0);
-    if (pet.power > 0) {
-      const range = pet.isSpirit ? spiritR : (pet.mode === "aoe" ? 210 : 300);
-      const cx = pet.isSpirit ? fxX : hero.x;
-      const cy = pet.isSpirit ? fxY : hero.y;
-      const targets = (pet.isSpirit || pet.mode === "aoe")
+    if (spirit?.defBuff || pet?.defBuff) hero.defBuffTimer = Math.max(hero.defBuffTimer || 0, 6.0);
+    const skillPow = (spirit?.power || 0) + (pet?.power || 0) * (spirit ? 0.4 : 1);
+    if (skillPow > 0) {
+      const range = spirit ? spiritR : (active.mode === "aoe" ? 210 : 300);
+      const cx = spirit ? fxX : hero.x;
+      const cy = spirit ? fxY : hero.y;
+      const targets = (spirit || active.mode === "aoe")
         ? battle.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - cx, e.y - cy) <= range + 32)
         : [findNearestEnemy(hero.x, hero.y, range)].filter(Boolean);
-      const baseDmg = Math.round((pet.power * pMult + hero.atk * (pet.isSpirit ? 0.85 : 0.65)) * (isAutoSpirit ? 0.72 : 1));
+      const baseDmg = Math.round((skillPow * pMult + hero.atk * (spirit ? 0.85 : 0.65)) * (isAutoSpirit ? 0.72 : 1));
       let totalDealt = 0;
       for (const t of targets) {
-        hurtEnemy(t, baseDmg, pet.element || hero.atkElement, pet.line || hero.atkLine, Boolean(pet.isSpirit), (t.x >= cx ? 1 : -1) * 16, 0);
+        hurtEnemy(t, baseDmg, spirit?.element || hero.atkElement, active.line || hero.atkLine, Boolean(spirit), (t.x >= cx ? 1 : -1) * 16, 0);
         totalDealt += baseDmg;
-        if (pet.isSpirit) {
-          if (pet.spiritStatus === "burn") { t.burnTimer = Math.max(t.burnTimer || 0, 4.0); t.burnDps = Math.max(t.burnDps || 0, Math.round(14 * pMult)); }
-          if (pet.spiritStatus === "poison") { t.poisonTimer = Math.max(t.poisonTimer || 0, 4.5); t.poisonDps = Math.max(t.poisonDps || 0, Math.round(14 * pMult)); }
-          if (pet.spiritStatus === "chill") { t.chillTimer = Math.max(t.chillTimer || 0, 3.8); }
-          if (pet.spiritStatus === "stun") { t.stunTimer = Math.max(t.stunTimer || 0, 1.3); }
+        if (spirit) {
+          if (spirit.spiritStatus === "burn") { t.burnTimer = Math.max(t.burnTimer || 0, 4.0); t.burnDps = Math.max(t.burnDps || 0, Math.round(14 * pMult)); }
+          if (spirit.spiritStatus === "poison") { t.poisonTimer = Math.max(t.poisonTimer || 0, 4.5); t.poisonDps = Math.max(t.poisonDps || 0, Math.round(14 * pMult)); }
+          if (spirit.spiritStatus === "chill") { t.chillTimer = Math.max(t.chillTimer || 0, 3.8); }
+          if (spirit.spiritStatus === "stun") { t.stunTimer = Math.max(t.stunTimer || 0, 1.3); }
         }
       }
-      if (pet.isSpirit && totalDealt > 0 && (pet.element === "dark" || pet.element === "light")) {
+      if (spirit && totalDealt > 0 && (spirit.element === "dark" || spirit.element === "light")) {
         const lsHeal = Math.max(6, Math.round(totalDealt * 0.08));
         hero.hp = Math.min(hero.maxHp, hero.hp + lsHeal);
         addPopup(hero.x, hero.y - 124, `🩸 +${lsHeal}`, "#f472b6", 15);
@@ -4153,15 +4199,15 @@ function startArena(mode) {
             if (pTarget && Math.hypot(pTarget.x - pu.x, pTarget.y - pu.y) < 58 && pu.atkCd <= 0) {
               pu.atkCd = 1.2;
               pu.facing = pTarget.x >= pu.x ? 1 : -1;
-              if (hStats.pet?.isSpirit && pu.spiritCd <= 0) {
-                pu.spiritCd = 6.5;
+              if (hStats.spirit && pu.spiritCd <= 0) {
+                pu.spiritCd = 6.0;
                 triggerPet(true);
               } else {
                 pu.atkAnim = 0.34;
                 const petMult = 0.25 * getUpgradeMult(pu.lv); // 25% at +0, 50% at +10!
                 const petDmg = Math.max(4, Math.round(hero.atk * petMult));
-                battle.slashFx.push({ x: pTarget.x, y: pTarget.y - 26, r: 24, color: "#fde047", el: hStats.pet?.element || hero.atkElement, facing: pu.facing, life: 0.16, maxLife: 0.16 });
-                hurtEnemy(pTarget, petDmg, hStats.pet?.element || hero.atkElement, hStats.pet?.line || hero.atkLine, false, pu.facing * 10, 0);
+                battle.slashFx.push({ x: pTarget.x, y: pTarget.y - 26, r: 24, color: "#fde047", el: hStats.spirit?.element || hero.atkElement, facing: pu.facing, life: 0.16, maxLife: 0.16 });
+                hurtEnemy(pTarget, petDmg, hStats.spirit?.element || hero.atkElement, hStats.pet?.line || hero.atkLine, false, pu.facing * 10, 0);
               }
             }
             pu.state = pu.skillAnim > 0 ? "skill" : pu.atkAnim > 0 ? "attack" : pu.moving ? (pd > 160 ? "run" : "walk") : "idle";

@@ -237,6 +237,17 @@ html, body {
   padding: 3px; cursor: pointer;
 }
 .aa-mini-slot img { width: 82%; height: 82%; object-fit: contain; }
+.aa-mini-slot.paired {
+  padding: 2px;
+}
+.aa-mini-slot.paired .aa-pair-pet {
+  position: absolute; left: 3px; bottom: 3px; width: 62%; height: 62%; object-fit: contain; z-index: 2;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,0.85));
+}
+.aa-mini-slot.paired .aa-pair-spirit {
+  position: absolute; right: 2px; top: 2px; width: 58%; height: 58%; object-fit: contain; z-index: 1;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.7));
+}
 .aa-plus-tag {
   position: absolute; top: 1px; right: 2px;
   padding: 0 4px; border-radius: 999px;

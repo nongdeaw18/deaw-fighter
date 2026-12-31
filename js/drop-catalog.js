@@ -516,10 +516,10 @@ for (const cfg of BOSS_ELEM_DEFS) {
       innateAffixes: cfg.bAffix,
       img: `./assets/drops/boss-elem/${cfg.elem}-b-${idx}.png`,
     });
-    // Row 3: Legendary Elemental Spirit Companion ("เพื่อนผู้พิทักษ์") — purchased in สหกรณ์ & upgradeable in กระเป๋านักเรียน (never drops!)
+    // Row 3: Legendary Elemental Spirit Companion ("เพื่อนผู้พิทักษ์") — separate "spirit" slot paired with physical pet!
     GEAR_CATALOG.push({
       id: `be_${cfg.elem}_p_${idx}`,
-      slot: "pet",
+      slot: "spirit",
       line: cfg.line,
       element: cfg.elem,
       tier: 4,
@@ -804,8 +804,8 @@ export function rollDrop(mode, wave, role = "mob") {
 
   if (Math.random() > gearDropChance) return null;
 
-  // Rule: Pets NEVER drop (only purchased in สหกรณ์)!
-  const droppable = (g) => g && g.slot !== "pet";
+  // Rule: Pets & Spirit Companions NEVER drop (only purchased in สหกรณ์)!
+  const droppable = (g) => g && g.slot !== "pet" && g.slot !== "spirit";
   let pool;
   if (mode === "boss") {
     // Endless Boss Hunt:
