@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.45 Beta";
+const GAME_VER = "High School Fighter V.1.46 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2451,6 +2451,7 @@ function startArena(mode) {
     regenBuffTimer: 0,
     regenTick: 0,
     blindTimer: 0,
+    stunTimer: 0,
     chargeHold: 0,
     isCharging: false,
   };
@@ -3184,7 +3185,7 @@ function startArena(mode) {
   };
 
   const performAttack = (chargeRatio = 0) => {
-    if (!battle?.running || hero.hp <= 0 || hero.atkCd > 0) return;
+    if (!battle?.running || hero.hp <= 0 || hero.atkCd > 0 || hero.stunTimer > 0) return;
     const charged = chargeRatio >= 0.35;
     const dmgMult = charged
       ? (hero.cls.id === "mage" ? (1.65 + chargeRatio * 1.25) : (1.45 + chargeRatio * 1.15))
@@ -3368,7 +3369,7 @@ function startArena(mode) {
       hero.hp = Math.min(hero.maxHp, hero.hp + h);
       addPopup(hero.x, hero.y - 94, `🐾 +${h} HP`, "#4ade80", 17);
       if (pet.isSpirit && pet.element === "light") {
-        hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0;
+        hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0; hero.stunTimer = 0;
       }
     }
     if (pet.spRestore) {
@@ -3412,6 +3413,7 @@ function startArena(mode) {
     hero.luangtaCd = 30.0;
     // Cleanse all negative status effects!
     hero.blindTimer = 0;
+    hero.stunTimer = 0;
     hero.poisonTimer = 0;
     hero.burnTimer = 0;
     hero.chillTimer = 0;
@@ -3495,7 +3497,7 @@ function startArena(mode) {
       addPopup(hero.x, hero.y - 122, `✨ อมตะ ${it.invulnSec}วิ!`, "#fef08a", 16);
     }
     if (it.cleanseAll) {
-      hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0;
+      hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0; hero.stunTimer = 0;
       addPopup(hero.x, hero.y - 144, `✨ ล้างสถานะทั้งหมด!`, "#e0f2fe", 15);
     } else if (it.cleanseBurn) {
       hero.burnTimer = 0;
@@ -3869,6 +3871,7 @@ function startArena(mode) {
         }
       }
       hero.blindTimer = Math.max(0, (hero.blindTimer || 0) - dt);
+      hero.stunTimer = Math.max(0, (hero.stunTimer || 0) - dt);
       hero.chillTimer = Math.max(0, (hero.chillTimer || 0) - dt);
       if (hero.poisonTimer > 0 && hero.hp > 0) {
         hero.poisonTimer -= dt;
@@ -4049,7 +4052,11 @@ function startArena(mode) {
       if (mlen > 1) { mx /= mlen; my /= mlen; }
 
       const wSpd = (battle.weather?.spdMult || 1) * (hero.chillTimer > 0 ? 0.75 : 1.0) * (hero.spdBuffTimer > 0 ? 1.28 : 1.0);
-      if (hero.dashTime > 0) {
+      if (hero.stunTimer > 0) {
+        hero.state = "hurt";
+        hero.isCharging = false;
+        hero.chargeHold = 0;
+      } else if (hero.dashTime > 0) {
         hero.dashTime -= dt;
         // Allow real-time steering during Dash with Joystick or WASD!
         if (mlen > 0.12) {
@@ -4264,15 +4271,22 @@ function startArena(mode) {
           e.state = "hurt";
           continue;
         }
-        const effSpeed = e.speed * (e.chillTimer > 0 ? (e.chillMult || 0.72) : 1.0);
+        const effSpeed = e.speed * (e.archetype === "charger" ? 1.42 : 1.0) * (e.chillTimer > 0 ? (e.chillMult || 0.72) : 1.0);
 
         if (e.chargeTime > 0) {
           e.chargeTime -= dt;
           e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + e.chargeVx * dt));
           e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + e.chargeVy * dt));
           e.state = "dash";
-          if (hero.z < 34 && Math.hypot(e.x - hero.x, e.y - hero.y) < 42 * e.scale) {
-            hurtHero(e.atk * 1.2, e.element, e.line, e.chargeVx >= 0 ? 28 : -28);
+          if (hero.z < 34 && Math.hypot(e.x - hero.x, e.y - hero.y) < 44 * e.scale) {
+            hurtHero(e.atk * 1.25, e.element, e.line, e.chargeVx >= 0 ? 36 : -36, e);
+            if (hero.invuln <= 0.45) {
+              const stunDur = e.role === "boss" ? 2.2 : 1.65;
+              hero.stunTimer = Math.max(hero.stunTimer || 0, stunDur);
+              addStatus("stun", stunDur);
+              addPopup(hero.x, hero.y - 118, `💫 ชนติดสตั้น ${stunDur.toFixed(1)}วิ!`, "#facc15", 17);
+            }
+            e.chargeTime = 0;
           }
           continue;
         }
@@ -4389,9 +4403,9 @@ function startArena(mode) {
               battle.slashFx.push({ x: e.x, y: e.y - 40, r: 120, isEnemy: true, facing: e.facing, life: 0.34, maxLife: 0.34 });
             }
           } else if (e.archetype === "charger") {
-            e.atkCd = e.role === "boss" ? 2.5 : 2.9;
-            e.state = "skill"; e.stateTimer = 0.45;
-            battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 290, t: 0.65, maxT: 0.65, dmg: e.atk * 1.2, el: e.element, line: e.line, owner: e });
+            e.atkCd = e.role === "boss" ? 2.0 : 2.3;
+            e.state = "skill"; e.stateTimer = 0.36;
+            battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 360, t: 0.42, maxT: 0.42, dmg: e.atk * 1.25, el: e.element, line: e.line, owner: e });
             if (e.role === "boss") {
               battle.slashFx.push({ x: e.x + e.facing * 40, y: e.y - 36, r: 110, isEnemy: true, facing: e.facing, life: 0.32, maxLife: 0.32 });
             }
@@ -4412,9 +4426,9 @@ function startArena(mode) {
               hurtHero(tg.dmg, tg.el, tg.line, 0, tg.owner);
             }
           } else if (tg.type === "line" && tg.owner && tg.owner.hp > 0) {
-            tg.owner.chargeVx = tg.dx * 540;
-            tg.owner.chargeVy = tg.dy * 420;
-            tg.owner.chargeTime = 0.46;
+            tg.owner.chargeVx = tg.dx * 820;
+            tg.owner.chargeVy = tg.dy * 640;
+            tg.owner.chargeTime = 0.42;
           }
           battle.telegraphs.splice(i, 1);
         }
