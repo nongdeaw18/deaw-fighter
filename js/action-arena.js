@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.21 Beta";
+const GAME_VER = "High School Fighter V.1.22 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -4057,10 +4057,90 @@ function startArena(mode) {
   });
 }
 
+function checkExternalBrowserGate() {
+  try {
+    const ua = navigator.userAgent || "";
+    const isLine = /Line\//i.test(ua);
+    const isFb = /FBAN|FBAV|FB_IAB|Messenger/i.test(ua);
+    const isIg = /Instagram/i.test(ua);
+    const isTikTok = /Musical_ly|TikTok|BytedanceWebview/i.test(ua);
+    const isOtherInApp = /MicroMessenger|Twitter|Snapchat|KAKAOTALK|Zalo/i.test(ua);
+    const isWv = /; wv\)/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const params = new URLSearchParams(location.search);
+    const preview = params.get("previewGate") === "1";
+    const isInApp = preview || isLine || isFb || isIg || isTikTok || isOtherInApp || isWv;
+    if (!isInApp) return false;
+
+    const cleanUrlObj = new URL(location.href);
+    cleanUrlObj.searchParams.delete("previewGate");
+    const cleanUrl = cleanUrlObj.toString();
+
+    // LINE natively jumps to Chrome/Safari when ?openExternalBrowser=1 is set!
+    if (isLine && !params.has("openExternalBrowser")) {
+      cleanUrlObj.searchParams.set("openExternalBrowser", "1");
+      location.replace(cleanUrlObj.toString());
+      return true;
+    }
+
+    const hostPath = `${cleanUrlObj.host}${cleanUrlObj.pathname}${cleanUrlObj.search}${cleanUrlObj.hash}`;
+    const androidIntent = `intent://${hostPath}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(cleanUrl)};end`;
+    const iosChromeUrl = `googlechromes://${hostPath}`;
+    const lineExtUrl = (() => {
+      const u = new URL(cleanUrl);
+      u.searchParams.set("openExternalBrowser", "1");
+      return u.toString();
+    })();
+
+    // On Android In-App browsers, immediately try jumping to Chrome once
+    if (isAndroid && !preview) {
+      setTimeout(() => { try { location.href = androidIntent; } catch {} }, 120);
+    }
+
+    const appLabel = isLine ? "LINE" : isFb ? "Facebook / Messenger" : isIg ? "Instagram" : isTikTok ? "TikTok" : "เบราว์เซอร์ในแอป";
+    const primaryHref = isLine ? lineExtUrl : isAndroid ? androidIntent : iosChromeUrl;
+    const primaryText = isAndroid ? "🚀 เปิดใน Google Chrome (เต็มจอ)" : isLine ? "🚀 เปิดในเบราว์เซอร์ภายนอก (เต็มจอ)" : "🚀 เปิดใน Google Chrome";
+
+    root.innerHTML = `
+      <div class="aa-ext-gate" id="aa-ext-gate">
+        <div class="aa-ext-card">
+          <img class="aa-ext-logo" src="./assets/branding/game-logo-highschool.jpg" alt="High School Fighter">
+          <h2 class="aa-ext-title">เปิดเกมในเบราว์เซอร์ภายนอก</h2>
+          <p class="aa-ext-desc">คุณกำลังเปิดจาก <b>${esc(appLabel)}</b> ซึ่งอาจบังหน้าจอและไม่รองรับ Fullscreen แนะนำให้เปิดผ่าน <b>Chrome / Safari</b> เพื่อความลื่นและเต็มจอครับ</p>
+          <a class="aa-ext-btn aa-ext-primary" id="btn-ext-open" href="${esc(primaryHref)}">${primaryText}</a>
+          ${isIOS ? `<button type="button" class="aa-ext-btn aa-ext-copy" id="btn-ext-copy">📋 คัดลอกลิงก์ไปเปิดใน Safari</button>
+          <div class="aa-ext-hint">หรือแตะจุด 3 จุด (<b>⋯</b>) มุมบนขวา → เลือก <b>"เปิดในเบราว์เซอร์"</b></div>` : ""}
+          <button type="button" class="aa-ext-skip" id="btn-ext-skip">เล่นในแอปนี้ต่อ (ไม่เต็มจอ)</button>
+        </div>
+      </div>
+    `;
+
+    root.querySelector("#btn-ext-copy")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      try {
+        await navigator.clipboard.writeText(cleanUrl);
+        btn.textContent = "✅ คัดลอกลิงก์แล้ว! นำไปวางใน Safari ได้เลย";
+      } catch {
+        prompt("คัดลอกลิงก์นี้ไปเปิดใน Safari / Chrome:", cleanUrl);
+      }
+    });
+    root.querySelector("#btn-ext-skip")?.addEventListener("click", () => {
+      tryFullscreen(false);
+      renderLogin();
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function initActionArena(targetEl) {
   root = targetEl || document.getElementById("app") || document.body;
   bindAutoFullscreen();
-  renderLogin();
+  if (!checkExternalBrowserGate()) {
+    renderLogin();
+  }
 }
 
 initActionArena();
