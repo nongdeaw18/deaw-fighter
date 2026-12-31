@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.03 Beta";
+const GAME_VER = "High School Fighter V.1.04 Beta";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1136,8 +1136,31 @@ function renderTeamSetup() {
 }
 
 /* ==================== SCREEN 3: PLAN B ONE-STOP PREP HUB ==================== */
+let bgPreloadStarted = false;
+function startBackgroundPreload() {
+  if (bgPreloadStarted) return;
+  bgPreloadStarted = true;
+  // Preload enemy roster sheets, hero classes, and common combat FX quietly during Prep Hub
+  const queue = [];
+  for (const e of ENEMY_ROSTER) {
+    if (e?.sheet) queue.push(() => loadSheet8x10(e.sheet, e.bgType || "white"));
+  }
+  for (const c of Object.values(HERO_CLASSES)) {
+    if (c?.sheet) queue.push(() => loadSheet8x10(c.sheet, c.bgType || "black", c.cols || 8));
+  }
+  queue.push(() => loadProps5x2("./assets/props/heavy-5x2.png"));
+  queue.push(() => loadProps5x2("./assets/props/liftable-5x2.png"));
+  queue.push(() => loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1));
+  queue.push(() => loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1));
+  queue.push(() => loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true));
+  queue.push(() => loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4));
+  // Stagger subtly so UI stays silky smooth on mobile
+  queue.forEach((fn, i) => setTimeout(fn, 180 + i * 90));
+}
+
 function renderPrepHub() {
   stopLoop();
+  startBackgroundPreload();
   const st = computeHeroStats();
   const cls = st.cls;
   const gObj = getGuardianById(profile.guardianId);
@@ -1636,6 +1659,15 @@ function startArena(mode) {
             <span class="aa-rally-txt" id="aa-rally-txt">รวมพล</span>
           </button>
         ` : ""}
+        <div class="aa-loader" id="aa-loader">
+          <div class="aa-skel-row">
+            <div class="aa-skel-card"></div>
+            <div class="aa-skel-card"></div>
+            <div class="aa-skel-card"></div>
+          </div>
+          <div class="aa-loader-track"><div class="aa-loader-bar" id="aa-loader-bar"></div></div>
+          <div class="aa-loader-txt" id="aa-loader-txt">กำลังเตรียมตัวละครและฉาก... 0%</div>
+        </div>
       </div>
     </div>
   `;
@@ -1748,6 +1780,7 @@ function startArena(mode) {
     runTickets: 0,
     runDrops: [],
     kills: 0,
+    waveKills: 0,
     score: 0,
     waveClearDelay: 0,
     spawnTimer: 0,
@@ -1773,24 +1806,29 @@ function startArena(mode) {
     shake: 0,
   };
 
-  // Load Hero, Pet & Guardian sprite sheets + stand-power 4x1 FX strip + preload 4x2 foot aura sheets
-  loadSheet8x10(hero.cls.sheet, hero.cls.bgType, hero.cls.cols || 8).then((s) => { hero.sheet = s; });
-  loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, guardian.bgType || "white").then((s) => { battle.guardianSheet = s; });
+  // Load Hero, Pet, Guardian, FX, Props & ALL enemy mob sheets (tracked for skeleton loader!)
+  const bootTasks = [
+    loadSheet8x10(hero.cls.sheet, hero.cls.bgType, hero.cls.cols || 8).then((s) => { hero.sheet = s; }),
+    loadSheet8x10(`./assets/teachers/stands/sheets-8x10/${guardian.file}`, guardian.bgType || "white").then((s) => { battle.guardianSheet = s; }),
+    loadProps5x2("./assets/props/heavy-5x2.png").then((s) => { if (battle) battle.heavyProps = s; }),
+    loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; }),
+    loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; }),
+    loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; }),
+    loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; }),
+    loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; }),
+    loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; }),
+    loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true).then((s) => { if (battle) battle.fxPortal = s; }),
+    loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; }),
+    loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; }),
+    loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; }),
+  ];
   if (battle.petUnit && hStats.pet?.sheet) {
-    loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; });
+    bootTasks.push(loadSheet8x10(hStats.pet.sheet, hStats.pet.bgType || "black").then((s) => { if (battle?.petUnit) battle.petUnit.sheet = s; }));
   }
-  if (guardian.powerFx) loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; });
-  loadProps5x2("./assets/props/heavy-5x2.png").then((s) => { if (battle) battle.heavyProps = s; });
-  loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; });
-  loadCombatFxGrid("./assets/effects/combat/punch-arc-4x1.png", 4, 1).then((s) => { if (battle) battle.fxPunch = s; });
-  loadPowerStrip4x1("./assets/effects/combat/archer-arrow-4x1.jpg").then((s) => { if (battle) battle.fxArcherArrow = s; });
-  loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; });
-  loadPowerStrip4x1("./assets/effects/combat/charge-blast-12x1.jpg", 12).then((s) => { if (battle) battle.fxChargeBlast = s; });
-  loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; });
-  loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true).then((s) => { if (battle) battle.fxPortal = s; });
-  loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; });
-  loadCombatFxGrid("./assets/effects/combat/element-proj-4x6.jpg", 4, 6).then((s) => { if (battle) battle.fxElemProj = s; });
-  loadPowerStrip4x1("./assets/effects/combat/mage-orb-4x1.jpg").then((s) => { if (battle) battle.fxMageOrb = s; });
+  if (guardian.powerFx) bootTasks.push(loadPowerStrip4x1(guardian.powerFx).then((ps) => { battle.guardianPowerStrip = ps; }));
+  for (const eTpl of ENEMY_ROSTER) {
+    if (eTpl?.sheet) bootTasks.push(loadSheet8x10(eTpl.sheet, eTpl.bgType || "white"));
+  }
   battle.props = generatePropPattern(hero.x, hero.y);
   for (const ae of AURA_ELEMENTS) loadAura6x4(ae);
 
@@ -2076,9 +2114,11 @@ function startArena(mode) {
 
   const onEnemyKill = (e) => {
     battle.kills++;
+    battle.waveKills = (battle.waveKills || 0) + 1;
     if (mode === "solo" || mode === "coop") {
       const wp = root.querySelector("#hud-wave-pill");
-      if (wp) wp.textContent = `♾️ LV.${battle.dangerTier} · สังหาร ${battle.kills}`;
+      const waveGoalNow = 45 + (battle.dangerTier - 1) * 15;
+      if (wp) wp.textContent = `♾️ LV.${battle.dangerTier} · ${Math.min(battle.waveKills, waveGoalNow)}/${waveGoalNow}`;
     }
     const mult = mode === "coop" ? 1.4 : mode === "boss" ? 1.6 : 1.0;
     const vCoin = e.variant?.coinMult || 1.0;
@@ -2455,7 +2495,6 @@ function startArena(mode) {
 
   /* ---- Update & Render Loop (60 FPS) ---- */
   applyEnv(false);
-  spawnWave(1);
 
   const drawUnit = (u, scaleExtra = 1) => {
     const s = u.sheet;
@@ -2542,9 +2581,11 @@ function startArena(mode) {
       ctx.drawImage(frame, -s.w / 2, -s.h + 14);
       ctx.restore();
     } else {
-      // Fallback silhouette while sheet loads
-      ctx.fillStyle = u === hero ? hero.cls.color : "#ef4444";
-      ctx.fillRect(u.x - 18 * sc, drawY - 68 * sc, 36 * sc, 68 * sc);
+      // Soft translucent shimmer silhouette (no solid red placeholder box!)
+      ctx.save();
+      ctx.fillStyle = u === hero ? "rgba(250,204,21,0.22)" : "rgba(255,255,255,0.16)";
+      ctx.fillRect(u.x - 16 * sc, drawY - 58 * sc, 32 * sc, 58 * sc);
+      ctx.restore();
     }
   };
 
@@ -2919,8 +2960,8 @@ function startArena(mode) {
         const aliveCount = battle.enemies.filter((e) => e.hp > 0).length;
         const waveGoal = 45 + (battle.dangerTier - 1) * 15;
 
-        // If wave kill goal reached, stop spawning & wait until remaining enemies are cleared
-        if (battle.kills >= waveGoal) {
+        // If wave kill goal FOR THIS STAGE reached, stop spawning & wait until remaining enemies are cleared
+        if ((battle.waveKills || 0) >= waveGoal) {
           battle.waveClearReady = true;
           if (aliveCount === 0 && !battle.portal) {
             const px = WALK_LEFT + 140 + Math.random() * (WALK_RIGHT - WALK_LEFT - 280);
@@ -2972,11 +3013,15 @@ function startArena(mode) {
             battle.waveClearReady = false;
             battle.dangerTier += 1;
             battle.wave = battle.dangerTier;
+            battle.waveKills = 0;
+            battle.spawnTimer = 0;
             const wavePill = root.querySelector("#hud-wave-pill");
-            if (wavePill) wavePill.textContent = `♾️ LV.${battle.dangerTier} · สังหาร ${battle.kills}`;
+            const nextGoal = 45 + (battle.dangerTier - 1) * 15;
+            if (wavePill) wavePill.textContent = `♾️ LV.${battle.dangerTier} · 0/${nextGoal}`;
             applyEnv(true);
             hero.x = (WALK_LEFT + WALK_RIGHT) / 2;
             hero.y = (WALK_TOP + WALK_BOTTOM) / 2;
+            spawnWave(battle.dangerTier);
             showBanner(`🗺️ เข้าสู่ฉากใหม่ (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${battle.dangerTier}`, false);
           }
         }
@@ -3391,7 +3436,34 @@ function startArena(mode) {
 
     rafId = requestAnimationFrame(loop);
   };
-  rafId = requestAnimationFrame(loop);
+
+  // Run skeleton loader while core sheets decode (instant if already preloaded in Prep Hub!)
+  const loaderEl = root.querySelector("#aa-loader");
+  const loaderBar = root.querySelector("#aa-loader-bar");
+  const loaderTxt = root.querySelector("#aa-loader-txt");
+  let doneCount = 0;
+  const totalBoot = Math.max(1, bootTasks.length);
+  const updateLoader = () => {
+    const pct = Math.min(100, Math.round((doneCount / totalBoot) * 100));
+    if (loaderBar) loaderBar.style.width = `${Math.max(8, pct)}%`;
+    if (loaderTxt) loaderTxt.textContent = `กำลังเตรียมตัวละครและฉาก... ${pct}%`;
+  };
+  const tracked = bootTasks.map((p) => Promise.resolve(p).finally(() => { doneCount++; updateLoader(); }));
+  Promise.race([
+    Promise.all(tracked),
+    new Promise((res) => setTimeout(res, 4500)),
+  ]).finally(() => {
+    if (!battle) return;
+    if (loaderBar) loaderBar.style.width = "100%";
+    if (loaderTxt) loaderTxt.textContent = "พร้อมลุย! 100%";
+    if (loaderEl) {
+      loaderEl.classList.add("hide");
+      setTimeout(() => loaderEl.remove(), 300);
+    }
+    spawnWave(1);
+    battle.lastTs = performance.now();
+    rafId = requestAnimationFrame(loop);
+  });
 }
 
 export function initActionArena(targetEl) {

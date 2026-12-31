@@ -627,3 +627,43 @@ html, body {
 .aa-rally-btn.counting .aa-rally-txt { font-size: clamp(22px, 4.8vh, 30px); color: #ffffff; }
 .aa-rally-btn.cooling img { filter: grayscale(0.78) brightness(0.55); }
 .aa-rally-btn.cooling { cursor: not-allowed; }
+
+/* ===== Skeleton Preload Overlay ===== */
+.aa-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: radial-gradient(circle at center, rgba(30, 22, 14, 0.92), rgba(10, 10, 14, 0.98));
+  transition: opacity 0.28s ease;
+}
+.aa-loader.hide { opacity: 0; pointer-events: none; }
+.aa-skel-row { display: flex; gap: 10px; }
+.aa-skel-card {
+  width: 68px; height: 82px; border-radius: 12px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(250,204,21,0.18) 50%, rgba(255,255,255,0.06) 75%);
+  background-size: 200% 100%;
+  animation: aaSkelShimmer 1.15s infinite linear;
+  border: 1px solid rgba(250,204,21,0.22);
+}
+@keyframes aaSkelShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.aa-loader-track {
+  width: min(320px, 72vw); height: 12px; border-radius: 999px;
+  background: rgba(255,255,255,0.12); overflow: hidden;
+  border: 1px solid rgba(250,204,21,0.45);
+}
+.aa-loader-bar {
+  height: 100%; width: 6%; border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #fde047, #4ade80);
+  transition: width 0.16s ease;
+}
+.aa-loader-txt {
+  color: #fde68a; font-size: 13px; font-weight: 800; letter-spacing: 0.3px;
+}
