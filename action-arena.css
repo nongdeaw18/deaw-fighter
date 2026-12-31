@@ -379,19 +379,36 @@ html, body {
   margin: 10px 0 8px;
 }
 .aa-sell-step {
-  width: 34px; height: 34px; border-radius: 9px; border: 1.5px solid #f59e0b;
-  background: rgba(30, 41, 59, 0.95); color: #fde047; font-size: 18px; font-weight: 900;
+  width: 38px; height: 38px; border-radius: 11px; border: 2px solid #fde047;
+  background: linear-gradient(180deg, #b45309, #78350f);
+  color: #fef9c3; font-size: 20px; font-weight: 900;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.35);
   cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: transform 0.08s ease, filter 0.12s ease;
 }
-.aa-sell-step:active { transform: scale(0.94); }
-.aa-sell-presets {
-  display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 10px;
+.aa-sell-step:hover { filter: brightness(1.16); }
+.aa-sell-step:active { transform: scale(0.92); }
+
+/* Universal Tactile Button Polish across all game menus & arena controls */
+.aa-img-btn, .aa-act-btn, .aa-subtab, .aa-prep-tab, .aa-ctrl-btn {
+  transition: transform 0.08s ease, filter 0.12s ease;
 }
-.aa-sell-presets button {
-  padding: 4px 10px; border-radius: 8px; border: 1px solid #475569;
-  background: rgba(15, 23, 42, 0.9); color: #e2e8f0; font-size: 11px; font-weight: 800; cursor: pointer;
+.aa-img-btn:hover:not(:disabled),
+.aa-act-btn:hover:not(:disabled),
+.aa-subtab:hover:not(:disabled),
+.aa-prep-tab:hover:not(:disabled) {
+  filter: brightness(1.12) drop-shadow(0 3px 8px rgba(250, 204, 21, 0.35));
 }
-.aa-sell-presets button:hover { border-color: #facc15; color: #fde047; }
+.aa-img-btn:active:not(:disabled),
+.aa-act-btn:active:not(:disabled),
+.aa-subtab:active:not(:disabled),
+.aa-prep-tab:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.aa-ctrl-btn:active {
+  transform: scale(0.91);
+  filter: brightness(1.18) drop-shadow(0 0 10px rgba(253, 224, 71, 0.55));
+}
 .aa-detail-bar {
   display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 8px;
   padding: 7px 9px; border-radius: 10px; margin-bottom: 7px;

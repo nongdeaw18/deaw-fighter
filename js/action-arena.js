@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.40 Beta";
+const GAME_VER = "High School Fighter V.1.41 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -646,12 +646,41 @@ function loadBeamStrip1xN(url, rows = 6) {
       try {
         const cw = img.naturalWidth;
         const ch = Math.floor(img.naturalHeight / rows);
+        const padY = Math.max(12, Math.round(ch * 0.2));
+        const padX = Math.max(14, Math.round(cw * 0.055));
         const frames = [];
         for (let r = 0; r < rows; r++) {
           const cv = document.createElement("canvas");
           cv.width = cw; cv.height = ch;
-          const cctx = cv.getContext("2d");
+          const cctx = cv.getContext("2d", { willReadFrequently: true });
           cctx.drawImage(img, 0, r * ch, cw, ch, 0, 0, cw, ch);
+          // Pre-bake black-level clamp + smoothstep edge feathering ONCE at load time (zero per-frame cost!)
+          const id = cctx.getImageData(0, 0, cw, ch);
+          const d = id.data;
+          for (let y = 0; y < ch; y++) {
+            let fy = 1;
+            if (y < padY) { const t = y / padY; fy = t * t * (3 - 2 * t); }
+            else if (y >= ch - padY) { const t = (ch - 1 - y) / padY; fy = t * t * (3 - 2 * t); }
+            const rowOff = y * cw * 4;
+            for (let x = 0; x < cw; x++) {
+              const i = rowOff + x * 4;
+              const R = d[i], G = d[i + 1], B = d[i + 2];
+              const maxC = R > G ? (R > B ? R : B) : (G > B ? G : B);
+              if (maxC <= 32) {
+                d[i] = 0; d[i + 1] = 0; d[i + 2] = 0;
+                continue;
+              }
+              let m = fy;
+              if (x < padX) { const tx = x / padX; m *= tx * tx * (3 - 2 * tx); }
+              if (maxC < 68) m *= (maxC - 32) / 36;
+              if (m < 0.999) {
+                d[i] = Math.round(R * m);
+                d[i + 1] = Math.round(G * m);
+                d[i + 2] = Math.round(B * m);
+              }
+            }
+          }
+          cctx.putImageData(id, 0, 0);
           frames.push(cv);
         }
         const out = { frames, w: cw, h: ch, blend: "screen" };
@@ -2041,12 +2070,7 @@ function renderPrepHub() {
             </div>
             <button type="button" class="aa-sell-step" id="sell-inc">+</button>
           </div>
-          <input type="range" id="sell-range" min="1" max="${maxQ}" value="${curQ}" style="width:100%;accent-color:#f59e0b;margin-bottom:8px;">
-          <div class="aa-sell-presets">
-            <button type="button" data-sq="1">1 ชิ้น</button>
-            <button type="button" data-sq="${Math.max(1, Math.floor(maxQ / 2))}">ครึ่งหนึ่ง (${Math.max(1, Math.floor(maxQ / 2))})</button>
-            <button type="button" data-sq="${maxQ}">ทั้งหมด (${maxQ})</button>
-          </div>
+          <input type="range" id="sell-range" min="1" max="${maxQ}" value="${curQ}" style="width:100%;accent-color:#f59e0b;margin-bottom:10px;">
           <div class="aa-confirm-btns">
             <button type="button" class="aa-act-btn purple" id="aa-cfm-no">ยกเลิก</button>
             <button type="button" class="aa-act-btn green" id="aa-cfm-yes">ขาย ${curQ} ชิ้น</button>
@@ -2062,9 +2086,6 @@ function renderPrepHub() {
       wrap.querySelector("#sell-dec").onclick = () => { curQ = Math.max(1, curQ - 1); syncModal(); };
       wrap.querySelector("#sell-inc").onclick = () => { curQ = Math.min(maxQ, curQ + 1); syncModal(); };
       wrap.querySelector("#sell-range").oninput = (ev) => { curQ = Number(ev.target.value) || 1; syncModal(); };
-      wrap.querySelectorAll("[data-sq]").forEach((pb) => {
-        pb.onclick = () => { curQ = Math.max(1, Math.min(maxQ, Number(pb.dataset.sq) || 1)); syncModal(); };
-      });
       wrap.querySelector("#aa-cfm-no").onclick = () => wrap.remove();
       wrap.querySelector("#aa-cfm-yes").onclick = () => { wrap.remove(); execSell(curQ); };
       (root.querySelector(".aa-stage") || root).appendChild(wrap);
@@ -4808,50 +4829,74 @@ function startArena(mode) {
     // Canvas-drawn spark particles disabled (prevents GPU shadowBlur/flicker on mobile!)
     if (battle.particles.length) battle.particles.length = 0;
 
-    // Real-image Hero Straight Elemental Charge Beams (1x6 black-bg full-screen laser strip!)
+    // Real-image Hero Straight Elemental Charge Beams (Feathered + Dynamic Extension + Muzzle Glow!)
     if (battle.chargeBeams?.length) {
       for (const bm of battle.chargeBeams) {
         const cb = (bm.el && battle.fxChargeBeamElem?.[bm.el]) || bm.sheetObj || battle.fxChargeBeam;
         if (!cb?.frames?.length) continue;
-        const prog = Math.min(0.999, Math.max(0, 1 - bm.life / bm.maxLife));
-        let fIdx = 0;
-        if (prog < 0.16) fIdx = Math.min(2, Math.floor((prog / 0.16) * 3));
-        else if (prog < 0.84) fIdx = 2 + (Math.floor((ts * 0.018)) % 4);
-        else fIdx = 5;
+        const elapsed = Math.max(0, bm.maxLife - bm.life);
+        const prog = Math.min(0.999, elapsed / Math.max(0.1, bm.maxLife));
+        // Rapidly extend from hand -> full screen in 0.12s + subtle living pulse!
+        const extT = Math.min(1, elapsed / 0.12);
+        const easeExt = 0.2 + 0.8 * (1 - (1 - extT) * (1 - extT));
+        const pulseY = 1 + Math.sin(ts * 0.038 + bm.x * 0.01) * 0.085;
+        // Use full-reach beam frames (0 -> 1 -> 4 <-> 5) so beam stays full-screen without mid-stop cuts!
+        const fIdx = prog < 0.10 ? 0 : prog < 0.22 ? 1 : (Math.floor(ts * 0.022) % 2 === 0 ? 4 : 5);
         const pf = cb.frames[fIdx] || cb.frames[cb.frames.length - 1];
-        const drawW = bm.len;
-        const drawH = Math.max(138, bm.halfH * 2.2);
-        const fade = bm.life < 0.2 ? Math.max(0, bm.life / 0.2) : 1;
+        const drawW = bm.len * easeExt;
+        const drawH = Math.max(150, bm.halfH * 2.35) * pulseY;
+        const fade = bm.life < 0.22 ? Math.max(0, bm.life / 0.22) : 1;
+        const elCol = (bm.el && ELEMENTS[bm.el]?.color) || "#fde047";
         ctx.save();
         ctx.globalCompositeOperation = cb.blend || "screen";
         ctx.globalAlpha = 0.96 * fade;
         ctx.translate(bm.x, bm.y);
         ctx.scale(bm.dir, 1);
-        ctx.drawImage(pf, -18, -drawH / 2, drawW + 18, drawH);
+        ctx.drawImage(pf, -28, -drawH / 2, drawW + 28, drawH);
+        // Smooth radial Muzzle Glow at hero's hands to blend the beam origin seamlessly!
+        const mr = (46 + Math.sin(ts * 0.045) * 6) * fade;
+        const mg = ctx.createRadialGradient(4, 0, 2, 4, 0, mr);
+        mg.addColorStop(0, "rgba(255,255,255,0.95)");
+        mg.addColorStop(0.42, elCol);
+        mg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(4, 0, mr, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
 
-    // Real-image ครูเดียว Boss Mega-Beams (huge straight beam, extra massive for ครูเดียวเดอะลาสบอส!)
+    // Real-image ครูเดียว Boss Mega-Beams (feathered + smooth extension + muzzle burst!)
     if (battle.bossBeams?.length) {
       for (const bm of battle.bossBeams) {
         const cb = bm.sheetObj || battle.fxChargeBeam;
         if (!cb?.frames?.length) continue;
-        const prog = Math.min(0.999, Math.max(0, 1 - bm.life / bm.maxLife));
-        let fIdx = 0;
-        if (prog < 0.16) fIdx = Math.min(2, Math.floor((prog / 0.16) * 3));
-        else if (prog < 0.84) fIdx = 2 + (Math.floor((ts * 0.02)) % 4);
-        else fIdx = 5;
+        const elapsed = Math.max(0, bm.maxLife - bm.life);
+        const prog = Math.min(0.999, elapsed / Math.max(0.1, bm.maxLife));
+        const extT = Math.min(1, elapsed / 0.14);
+        const easeExt = 0.2 + 0.8 * (1 - (1 - extT) * (1 - extT));
+        const pulseY = 1 + Math.sin(ts * 0.036) * 0.08;
+        const fIdx = prog < 0.10 ? 0 : prog < 0.22 ? 1 : (Math.floor(ts * 0.022) % 2 === 0 ? 4 : 5);
         const pf = cb.frames[fIdx] || cb.frames[cb.frames.length - 1];
-        const drawW = bm.len;
-        const drawH = bm.isLastBoss ? Math.max(255, bm.halfH * 2.35) : Math.max(168, bm.halfH * 2.2);
+        const drawW = bm.len * easeExt;
+        const drawH = (bm.isLastBoss ? Math.max(265, bm.halfH * 2.45) : Math.max(176, bm.halfH * 2.3)) * pulseY;
         const fade = bm.life < 0.22 ? Math.max(0, bm.life / 0.22) : 1;
         ctx.save();
         ctx.globalCompositeOperation = cb.blend || "screen";
         ctx.globalAlpha = 0.98 * fade;
         ctx.translate(bm.x, bm.y);
         ctx.scale(bm.dir, 1);
-        ctx.drawImage(pf, -24, -drawH / 2, drawW + 24, drawH);
+        ctx.drawImage(pf, -30, -drawH / 2, drawW + 30, drawH);
+        const mr = (bm.isLastBoss ? 68 : 48) * fade;
+        const mg = ctx.createRadialGradient(4, 0, 2, 4, 0, mr);
+        mg.addColorStop(0, "rgba(255,255,255,0.92)");
+        mg.addColorStop(0.45, bm.isLastBoss ? "#ef4444" : "#facc15");
+        mg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(4, 0, mr, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
