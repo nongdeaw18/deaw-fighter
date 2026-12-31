@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.10 Beta";
+const GAME_VER = "High School Fighter V.1.11 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1649,15 +1649,16 @@ function startArena(mode) {
           </div>
         </div>
 
-        <!-- Top-Center Wave / Boss Bar -->
+        <!-- Top-Center Wave Pill -->
         <div class="aa-hud-topcenter">
           <div class="aa-wave-pill" id="hud-wave-pill">${mode === "boss" ? `👑 ล่าบอส Lv.${profile.bossLevel}` : mode === "pvp" ? "🆚 PVP 1 vs 1" : "🌊 WAVE 1"}</div>
-          <div class="aa-boss-bar-wrap" id="hud-boss-wrap" style="display:none;">
-            <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:900;color:#fecaca;margin-bottom:2px;">
-              <span id="hud-boss-name">บอส</span><span id="hud-boss-hp-txt"></span>
-            </div>
-            <div class="aa-bar"><div class="aa-bar-fill aa-bar-boss" id="hud-boss-fill" style="width:100%"></div></div>
+        </div>
+        <!-- Bottom-Center Boss HP Bar (clears top-left HUD, leaves room between joystick & right buttons) -->
+        <div class="aa-boss-bar-wrap" id="hud-boss-wrap" style="display:none;">
+          <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:900;color:#fecaca;margin-bottom:2px;text-shadow:0 1px 4px #000;">
+            <span id="hud-boss-name">บอส</span><span id="hud-boss-hp-txt"></span>
           </div>
+          <div class="aa-bar"><div class="aa-bar-fill aa-bar-boss" id="hud-boss-fill" style="width:100%"></div></div>
         </div>
 
         <!-- Top-Right Coins + Exit -->
@@ -1672,7 +1673,7 @@ function startArena(mode) {
         <div class="aa-boss-flash" id="aa-boss-flash"></div>
         <div class="aa-luangta-fx" id="aa-luangta-fx">
           <img src="./assets/items/luangta-mahadeaw.png" alt="หลวงตามหาเดียว">
-          <div class="aa-luangta-txt">🙏 หลวงตามหาเดียวได้คุ้มครองท่านแล้ว</div>
+          <div class="aa-luangta-txt">🙏 หลวงตามหาเดียวได้คุ้มครอง ${esc(profile.name)} แล้ว</div>
         </div>
         <div class="aa-wave-banner" id="aa-wave-banner">WAVE 1</div>
 

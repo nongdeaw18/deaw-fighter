@@ -362,13 +362,19 @@ html, body {
   color: #fff1f2;
 }
 .aa-boss-bar-wrap {
-  width: clamp(280px, 56vw, 540px);
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 41;
+  width: clamp(210px, 34vw, 390px);
   padding: 0; border: none; background: transparent;
+  pointer-events: none;
 }
 .aa-boss-bar-wrap .aa-bar {
   height: 11px; border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.52);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
 }
 
 .aa-hud-tr {
@@ -376,9 +382,9 @@ html, body {
   display: flex; align-items: center; gap: 6px;
 }
 
-/* Compact bottom notification banner (half-size, non-blocking) */
+/* Compact bottom notification banner (sits cleanly above boss HP bar) */
 .aa-wave-banner {
-  position: absolute; bottom: 14px; left: 50%; transform: translate(-50%, 10px) scale(0.9);
+  position: absolute; bottom: 56px; left: 50%; transform: translate(-50%, 10px) scale(0.9);
   z-index: 50; pointer-events: none; opacity: 0;
   max-width: min(56%, 340px); min-width: 140px;
   padding: 5px 18px; border: none;
@@ -717,12 +723,23 @@ html, body {
 
 /* ===== Luangta Mahadeaw Button (next to milk box) & Golden Blessing Overlay ===== */
 .aa-btn-luangta {
-  right: clamp(136px, 31vh, 178px);
-  bottom: 2px;
-  width: clamp(42px, 9.5vh, 54px);
-  height: clamp(42px, 9.5vh, 54px);
+  right: clamp(134px, 31vh, 176px);
+  bottom: 0;
+  width: clamp(48px, 11vh, 62px);
+  height: clamp(48px, 11vh, 62px);
   border-radius: 50%;
-  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.72));
+  background: url("./assets/ui/school-pack/med-red-round.png") center / 100% 100% no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.72));
+}
+.aa-btn-luangta img {
+  width: 72% !important;
+  height: 72% !important;
+  object-fit: contain;
+  filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.65));
 }
 .aa-luangta-fx {
   position: absolute;
