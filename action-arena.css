@@ -532,8 +532,18 @@ html, body {
   text-shadow: 0 2px 4px #000; pointer-events: none;
 }
 .aa-charge-ring {
-  position: absolute; inset: -6px; border-radius: 999px;
-  border: 3px solid transparent; pointer-events: none;
+  position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px);
+  pointer-events: none; opacity: 0; transform: rotate(-90deg);
+  transition: opacity 0.1s ease;
+}
+.aa-charge-ring.active { opacity: 1; }
+.aa-charge-ring.ready { filter: drop-shadow(0 0 8px #fde047); }
+.aa-charge-track {
+  fill: none; stroke: rgba(15, 23, 42, 0.72); stroke-width: 6.5;
+}
+.aa-charge-fill {
+  fill: none; stroke: #38bdf8; stroke-width: 6.5; stroke-linecap: round;
+  stroke-dasharray: 289.03; stroke-dashoffset: 289.03;
 }
 
 /* Positions matching RoV thumb arc */

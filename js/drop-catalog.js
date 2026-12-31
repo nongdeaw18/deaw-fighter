@@ -734,7 +734,7 @@ export const ENEMY_ROSTER = [
     id: "boss_last_deaw",
     name: "ครูเดียวเดอะลาสบอส",
     sheet: "./assets/bosses/sheets-8x8/deaw-last-boss.jpg",
-    beamSheet: "./assets/effects/combat/boss-beam-last.jpg",
+    beamSheet: "./assets/effects/combat/boss-beam-last.jpg?v=2",
     bgType: "black", cols: 8, rows: 8, isLastBoss: true, isDeawBoss: true,
     rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 4 },
     line: "magic", element: "dark", archetype: "aoe", hp: 5800, atk: 46, def: 22, speed: 152, range: 285, scale: 2.15, role: "boss",

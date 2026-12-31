@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=21";
+} from "./drop-catalog.js?v=22";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.38 Beta";
+const GAME_VER = "High School Fighter V.1.39 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2158,7 +2158,10 @@ function startArena(mode) {
         <!-- Right Action Controls (Real attack/jump/stand/dash-btn/pet/item assets!) -->
         <div class="aa-act-zone">
           <button type="button" class="aa-ctrl-btn aa-btn-attack" id="btn-act-atk" aria-label="โจมตี/ชาร์จ">
-            <div class="aa-charge-ring" id="aa-charge-ring"></div>
+            <svg class="aa-charge-ring" id="aa-charge-ring" viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="aa-charge-track" cx="50" cy="50" r="46"></circle>
+              <circle class="aa-charge-fill" id="aa-charge-fill" cx="50" cy="50" r="46"></circle>
+            </svg>
             <img src="./assets/ui/attack.webp" alt="Attack">
           </button>
           <button type="button" class="aa-ctrl-btn aa-btn-dash" id="btn-act-dash" aria-label="Dash">
@@ -2313,6 +2316,7 @@ function startArena(mode) {
     enemies: [],
     projectiles: [],
     chargeBeams: [],
+    fxChargeBeamElem: {},
     bossBeams: [],
     telegraphs: [],
     loots: [],
@@ -2384,6 +2388,7 @@ function startArena(mode) {
     () => loadProps5x2("./assets/props/liftable-5x2.png").then((s) => { if (battle) battle.liftProps = s; }),
     () => loadPowerStrip4x1("./assets/effects/combat/charge-aura-8x1.jpg", 8).then((s) => { if (battle) battle.fxChargeAura = s; }),
     () => loadBeamStrip1xN("./assets/effects/combat/charge-beam-1x6.jpg", 6).then((s) => { if (battle) battle.fxChargeBeam = s; }),
+    ...(hero.atkElement ? [() => loadBeamStrip1xN(`./assets/effects/combat/charge-beam-${hero.atkElement}.jpg`, 6).then((s) => { if (battle) battle.fxChargeBeamElem[hero.atkElement] = s; })] : []),
     () => loadPowerStrip4x1("./assets/effects/combat/burst-slash-4x1.jpg", 4).then((s) => { if (battle) battle.fxBurstSlash = s; }),
     () => loadPowerStrip4x1("./assets/effects/combat/victory-flag-4x1.jpg", 4, true).then((s) => { if (battle) battle.fxPortal = s; }),
     () => loadCombatFxGrid("./assets/effects/combat/monster-slash-4x1.jpg", 4, 1).then((s) => { if (battle) battle.fxMonsterSlash = s; }),
@@ -3024,14 +3029,20 @@ function startArena(mode) {
     hero.sp = Math.min(hero.maxSp, hero.sp + (charged ? 10 : 5));
 
     if (charged) {
-      // Straight continuous rainbow charge beam — hero holds skill stance in place while firing!
+      // Full-screen straight elemental charge beam — hero holds skill stance in place while firing!
       playSfx("beam");
       const beamDir = hero.facing >= 0 ? 1 : -1;
       const beamDur = 0.95 + chargeRatio * 0.55;
-      const beamLen = 580 + chargeRatio * 240;
+      const beamLen = 1380; // Full-screen beam reach!
       hero.beamLockTimer = beamDur * 0.82;
       hero.state = "skill";
       hero.stateTimer = beamDur * 0.85;
+      const elKey = hero.atkElement || "";
+      if (elKey && !battle.fxChargeBeamElem[elKey]) {
+        loadBeamStrip1xN(`./assets/effects/combat/charge-beam-${elKey}.jpg`, 6).then((s) => {
+          if (battle) battle.fxChargeBeamElem[elKey] = s;
+        });
+      }
       battle.chargeBeams.push({
         x: hero.x + beamDir * 24,
         y: hero.y - 40,
@@ -3044,8 +3055,9 @@ function startArena(mode) {
         tickInterval: 0.15,
         tickDmg: dmg * 0.34,
         isCrit,
-        el: hero.atkElement,
+        el: elKey,
         line: hero.atkLine,
+        sheetObj: (elKey && battle.fxChargeBeamElem[elKey]) || battle.fxChargeBeam || null,
       });
       battle.shake = Math.max(battle.shake || 0, 8);
       return;
@@ -4704,10 +4716,11 @@ function startArena(mode) {
     // Canvas-drawn spark particles disabled (prevents GPU shadowBlur/flicker on mobile!)
     if (battle.particles.length) battle.particles.length = 0;
 
-    // Real-image Hero Straight Charge Beams (1x6 black-bg prismatic laser strip!)
-    if (battle.chargeBeams?.length && battle.fxChargeBeam?.frames?.length) {
-      const cb = battle.fxChargeBeam;
+    // Real-image Hero Straight Elemental Charge Beams (1x6 black-bg full-screen laser strip!)
+    if (battle.chargeBeams?.length) {
       for (const bm of battle.chargeBeams) {
+        const cb = (bm.el && battle.fxChargeBeamElem?.[bm.el]) || bm.sheetObj || battle.fxChargeBeam;
+        if (!cb?.frames?.length) continue;
         const prog = Math.min(0.999, Math.max(0, 1 - bm.life / bm.maxLife));
         let fIdx = 0;
         if (prog < 0.16) fIdx = Math.min(2, Math.floor((prog / 0.16) * 3));
@@ -4715,7 +4728,7 @@ function startArena(mode) {
         else fIdx = 5;
         const pf = cb.frames[fIdx] || cb.frames[cb.frames.length - 1];
         const drawW = bm.len;
-        const drawH = Math.max(132, bm.halfH * 2.15);
+        const drawH = Math.max(138, bm.halfH * 2.2);
         const fade = bm.life < 0.2 ? Math.max(0, bm.life / 0.2) : 1;
         ctx.save();
         ctx.globalCompositeOperation = cb.blend || "screen";
@@ -4951,9 +4964,16 @@ function startArena(mode) {
     setCd("#btn-act-luangta", "#cd-luangta", hero.luangtaCd);
 
     const ring = root.querySelector("#aa-charge-ring");
-    if (ring) {
-      ring.style.borderColor = hero.isCharging ? (hero.chargeHold >= 0.35 ? "#fde047" : "#38bdf8") : "transparent";
-      ring.style.boxShadow = hero.isCharging && hero.chargeHold >= 0.35 ? "0 0 18px #fde047" : "none";
+    const ringFill = root.querySelector("#aa-charge-fill");
+    if (ring && ringFill) {
+      const active = hero.isCharging && hero.chargeHold > 0.04;
+      const pct = Math.min(1, hero.chargeHold / 0.85);
+      const ready = hero.isCharging && hero.chargeHold >= 0.35;
+      ring.classList.toggle("active", active);
+      ring.classList.toggle("ready", ready);
+      ringFill.style.strokeDashoffset = (289.03 * (1 - (active ? pct : 0))).toFixed(1);
+      const elCol = (hero.atkElement && ELEMENTS[hero.atkElement]?.color) || "#38bdf8";
+      ringFill.style.stroke = pct >= 0.98 ? "#fde047" : ready ? elCol : "#38bdf8";
     }
 
     const boss = battle.enemies.find((e) => e.hp > 0 && (e.role === "boss" || e.role === "miniboss") && Math.hypot(e.x - hero.x, e.y - hero.y) <= vis);
