@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=23";
+} from "./drop-catalog.js?v=24";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.43 Beta";
+const GAME_VER = "High School Fighter V.1.44 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2445,6 +2445,11 @@ function startArena(mode) {
     invuln: 0,
     atkBuffTimer: 0,
     defBuffTimer: 0,
+    spdBuffTimer: 0,
+    critBuffTimer: 0,
+    coinBuffTimer: 0,
+    regenBuffTimer: 0,
+    regenTick: 0,
     blindTimer: 0,
     chargeHold: 0,
     isCharging: false,
@@ -3054,7 +3059,7 @@ function startArena(mode) {
   const hurtHero = (rawDmg, srcEl, srcLine, kbX = 0, attacker = null) => {
     if (hero.invuln > 0 || hero.dashTime > 0 || hero.hp <= 0) return;
     const mu = computeMatchup(srcEl, srcLine, hero.defElement, hero.defLine);
-    const defBonus = hero.defBuffTimer > 0 ? 10 : 0;
+    const defBonus = hero.defBuffTimer > 0 ? 14 : 0;
     const totalDef = Math.max(0, hero.def + defBonus);
     // Percentage-based armor mitigation so DEF reduces damage meaningfully without making mobs deal 3 dmg!
     const defMult = 100 / (100 + totalDef * 3.2);
@@ -3162,8 +3167,9 @@ function startArena(mode) {
   const collectLoot = (l) => {
     if (l.type === "coin") {
       playSfx("coin");
-      battle.runCoins += l.val;
-      addPopup(hero.x, hero.y - 98, `+${l.val}💰`, "#fde047", 15);
+      const cVal = hero.coinBuffTimer > 0 ? l.val * 2 : l.val;
+      battle.runCoins += cVal;
+      addPopup(hero.x, hero.y - 98, hero.coinBuffTimer > 0 ? `+${cVal}💰 ×2!` : `+${cVal}💰`, "#fde047", 15);
     } else if (l.type === "hp") {
       hero.hp = Math.min(hero.maxHp, hero.hp + l.val);
       addPopup(hero.x, hero.y - 98, `+${l.val} HP`, "#4ade80", 15);
@@ -3183,7 +3189,8 @@ function startArena(mode) {
       ? (hero.cls.id === "mage" ? (1.65 + chargeRatio * 1.25) : (1.45 + chargeRatio * 1.15))
       : 1.0;
     const atkBuff = hero.atkBuffTimer > 0 ? 1.25 : 1.0;
-    const isCrit = Math.random() < (hero.crit + (charged ? 0.15 : 0));
+    const critBuff = hero.critBuffTimer > 0 ? 0.30 : 0;
+    const isCrit = Math.random() < Math.min(0.95, hero.crit + critBuff + (charged ? 0.15 : 0));
     const dmg = hero.atk * dmgMult * atkBuff;
 
     // Auto-aim nearest visible enemy within wide lock range
@@ -3451,11 +3458,71 @@ function startArena(mode) {
     if (it.healPct) {
       const h = Math.round(hero.maxHp * it.healPct);
       hero.hp = Math.min(hero.maxHp, hero.hp + h);
-      addPopup(hero.x, hero.y - 96, `🧪 +${h} HP`, "#4ade80", 18);
+      addPopup(hero.x, hero.y - 96, `💚 +${h} HP`, "#4ade80", 18);
     }
-    if (it.spRestore) hero.sp = Math.min(hero.maxSp, hero.sp + it.spRestore);
-    if (it.atkBuffSec) hero.atkBuffTimer = it.atkBuffSec;
-    if (it.resetDash) { hero.dashCharges = 2; hero.dashCd = 0; hero.dashGap = 0; }
+    if (it.spRestore) {
+      const spGain = Math.min(hero.maxSp - hero.sp, it.spRestore);
+      hero.sp = Math.min(hero.maxSp, hero.sp + it.spRestore);
+      if (spGain > 0) addPopup(hero.x, hero.y - 114, `💙 +${Math.round(spGain)} SP`, "#38bdf8", 16);
+    }
+    if (it.atkBuffSec) {
+      hero.atkBuffTimer = Math.max(hero.atkBuffTimer || 0, it.atkBuffSec);
+      addPopup(hero.x, hero.y - 128, `⚔️ ATK +25%!`, "#fb923c", 16);
+    }
+    if (it.defBuffSec) {
+      hero.defBuffTimer = Math.max(hero.defBuffTimer || 0, it.defBuffSec);
+      addPopup(hero.x, hero.y - 128, `🛡️ DEF +14!`, "#93c5fd", 16);
+    }
+    if (it.spdBuffSec) {
+      hero.spdBuffTimer = Math.max(hero.spdBuffTimer || 0, it.spdBuffSec);
+      addPopup(hero.x, hero.y - 138, `⚡ วิ่งไว +28%!`, "#fde047", 16);
+    }
+    if (it.critBuffSec) {
+      hero.critBuffTimer = Math.max(hero.critBuffTimer || 0, it.critBuffSec);
+      addPopup(hero.x, hero.y - 138, `💥 CRIT +30%!`, "#facc15", 16);
+    }
+    if (it.coinBuffSec) {
+      hero.coinBuffTimer = Math.max(hero.coinBuffTimer || 0, it.coinBuffSec);
+      addPopup(hero.x, hero.y - 138, `💰 เหรียญ ×2 (${it.coinBuffSec}วิ)!`, "#fde047", 16);
+    }
+    if (it.regenBuffSec) {
+      hero.regenBuffTimer = Math.max(hero.regenBuffTimer || 0, it.regenBuffSec);
+      addPopup(hero.x, hero.y - 132, `🌿 ฟื้นเลือดต่อเนื่อง!`, "#4ade80", 16);
+    }
+    if (it.invulnSec) {
+      hero.invuln = Math.max(hero.invuln || 0, it.invulnSec);
+      addPopup(hero.x, hero.y - 122, `✨ อมตะ ${it.invulnSec}วิ!`, "#fef08a", 16);
+    }
+    if (it.cleanseAll) {
+      hero.poisonTimer = 0; hero.burnTimer = 0; hero.chillTimer = 0; hero.blindTimer = 0;
+      addPopup(hero.x, hero.y - 144, `✨ ล้างสถานะทั้งหมด!`, "#e0f2fe", 15);
+    } else if (it.cleanseBurn) {
+      hero.burnTimer = 0;
+    }
+    if (it.resetDash) {
+      hero.dashCharges = 2; hero.dashCd = 0; hero.dashGap = 0; hero.jumpCd = 0;
+      addPopup(hero.x, hero.y - 118, `💨 รีเซ็ต Dash!`, "#7dd3fc", 15);
+    }
+    if (it.guardCdReduce) {
+      hero.standCd = Math.max(0, (hero.standCd || 0) - it.guardCdReduce);
+      addPopup(hero.x, hero.y - 126, `🛡️ คูลดาวน์ครู -${it.guardCdReduce}วิ!`, "#facc15", 15);
+    }
+    if (it.aoeDmgMult || it.aoeStun || it.aoeChill) {
+      const r = 240;
+      battle.slashFx.push({ x: hero.x, y: hero.y - 32, r: 150, facing: hero.facing, el: hero.atkElement || "", life: 0.32, maxLife: 0.32 });
+      battle.shake = Math.max(battle.shake || 0, 7);
+      for (const e of battle.enemies) {
+        if (!e || e.hp <= 0) continue;
+        const d = Math.hypot(e.x - hero.x, e.y - hero.y);
+        if (d <= r) {
+          const kb = (e.x >= hero.x ? 1 : -1) * 44;
+          if (it.aoeDmgMult) hurtEnemy(e, Math.round(hero.atk * it.aoeDmgMult), hero.atkElement, hero.atkLine, false, kb, 0);
+          if (it.aoeStun) e.stunTimer = Math.max(e.stunTimer || 0, it.aoeStun);
+          if (it.aoeChill) e.chillTimer = Math.max(e.chillTimer || 0, it.aoeChill);
+        }
+      }
+      addPopup(hero.x, hero.y - 134, it.aoeStun ? `💫 คลื่นสตั้น!` : it.aoeChill ? `🕸️ รัดสโลว์ศัตรู!` : `💥 คลื่นกระแทก!`, "#fde047", 17);
+    }
     const qEl = root.querySelector("#hud-item-qty");
     if (qEl) qEl.textContent = `×${profile.items[id] || 0}`;
   };
@@ -3787,6 +3854,19 @@ function startArena(mode) {
       hero.invuln = Math.max(0, hero.invuln - dt);
       hero.atkBuffTimer = Math.max(0, hero.atkBuffTimer - dt);
       hero.defBuffTimer = Math.max(0, hero.defBuffTimer - dt);
+      hero.spdBuffTimer = Math.max(0, (hero.spdBuffTimer || 0) - dt);
+      hero.critBuffTimer = Math.max(0, (hero.critBuffTimer || 0) - dt);
+      hero.coinBuffTimer = Math.max(0, (hero.coinBuffTimer || 0) - dt);
+      if (hero.regenBuffTimer > 0 && hero.hp > 0) {
+        hero.regenBuffTimer = Math.max(0, hero.regenBuffTimer - dt);
+        hero.regenTick = (hero.regenTick || 0) + dt;
+        if (hero.regenTick >= 1.0) {
+          hero.regenTick = 0;
+          const rh = Math.max(5, Math.round(hero.maxHp * 0.05));
+          hero.hp = Math.min(hero.maxHp, hero.hp + rh);
+          addPopup(hero.x, hero.y - 96, `🌿 +${rh}`, "#4ade80", 14);
+        }
+      }
       hero.blindTimer = Math.max(0, (hero.blindTimer || 0) - dt);
       hero.chillTimer = Math.max(0, (hero.chillTimer || 0) - dt);
       if (hero.poisonTimer > 0 && hero.hp > 0) {
@@ -3967,7 +4047,7 @@ function startArena(mode) {
       const mlen = Math.hypot(mx, my);
       if (mlen > 1) { mx /= mlen; my /= mlen; }
 
-      const wSpd = (battle.weather?.spdMult || 1) * (hero.chillTimer > 0 ? 0.75 : 1.0);
+      const wSpd = (battle.weather?.spdMult || 1) * (hero.chillTimer > 0 ? 0.75 : 1.0) * (hero.spdBuffTimer > 0 ? 1.28 : 1.0);
       if (hero.dashTime > 0) {
         hero.dashTime -= dt;
         // Allow real-time steering during Dash with Joystick or WASD!
