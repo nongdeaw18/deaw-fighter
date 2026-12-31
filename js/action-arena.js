@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.32 Beta";
+const GAME_VER = "High School Fighter V.1.33 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2942,7 +2942,10 @@ function startArena(mode) {
     const heal = Math.round(hero.maxHp * 0.10);
     hero.hp = Math.min(hero.maxHp, hero.hp + heal);
     battle.shake = Math.max(battle.shake || 0, 9);
-    // Scatter/knock back ALL enemies radially away from the hero + brief awe stun!
+    // Scatter/knock back ALL enemies radially + deal holy damage + inflict Burn & Bleed!
+    const ltDmg = Math.round(hero.atk * 1.85 + 45);
+    const ltBurn = Math.max(10, Math.round(hero.atk * 0.28 + 10));
+    const ltBleed = Math.max(8, Math.round(hero.atk * 0.24 + 8));
     for (const e of battle.enemies) {
       if (!e || e.hp <= 0) continue;
       const dx = e.x - hero.x;
@@ -2952,12 +2955,16 @@ function startArena(mode) {
       e.x = Math.max(WALK_LEFT + 20, Math.min(WALK_RIGHT - 20, e.x + (dx / dist) * knock));
       e.y = Math.max(WALK_TOP + 20, Math.min(WALK_BOTTOM - 20, e.y + (dy / dist) * knock * 0.8));
       e.stunTimer = Math.max(e.stunTimer || 0, e.role === "boss" ? 0.5 : 0.9);
-      e.state = "hurt";
-      e.stateTimer = 0.32;
+      e.burnTimer = Math.max(e.burnTimer || 0, 4.5);
+      e.burnDps = Math.max(e.burnDps || 0, ltBurn);
+      e.bleedTimer = Math.max(e.bleedTimer || 0, 4.5);
+      e.bleedDps = Math.max(e.bleedDps || 0, ltBleed);
+      hurtEnemy(e, ltDmg, "light", hero.atkLine, true, 0, 0);
     }
+    markStatus("burn", 4.5);
     battle.guardianFx = { x: hero.x, y: hero.y, life: 0.95, maxLife: 0.95, r: 220, color: "#fde047", powerStrip: null, noGuardianSprite: true };
     battle.slashFx.push({ x: hero.x, y: hero.y - 36, r: 240, facing: 1, life: 0.42, maxLife: 0.42 });
-    addPopup(hero.x, hero.y - 104, `🙏 อมตะ 3.5วิ + ล้างสถานะ`, "#fde047", 17);
+    addPopup(hero.x, hero.y - 104, `🙏 อมตะ + เผาไหม้ + เลือดออก!`, "#fde047", 17);
     const fx = root?.querySelector("#aa-luangta-fx");
     if (fx) { fx.classList.remove("show"); void fx.offsetWidth; fx.classList.add("show"); }
   };
@@ -3673,6 +3680,17 @@ function startArena(mode) {
             const bd = Math.max(2, Math.round(e.burnDps || 5));
             e.hp = Math.max(0, e.hp - bd);
             addPopup(e.x, e.y - 68 * e.scale, `🔥 -${bd}`, "#fdba74", 13);
+            if (e.hp <= 0) { e.state = "dead"; e.deadTimer = 0.9; onEnemyKill(e); continue; }
+          }
+        }
+        if (e.bleedTimer > 0) {
+          e.bleedTimer -= dt;
+          e.bleedTick = (e.bleedTick || 0) + dt;
+          if (e.bleedTick >= 1.0) {
+            e.bleedTick = 0;
+            const bl = Math.max(2, Math.round(e.bleedDps || 5));
+            e.hp = Math.max(0, e.hp - bl);
+            addPopup(e.x + 12, e.y - 82 * e.scale, `🩸 -${bl}`, "#fb7185", 13);
             if (e.hp <= 0) { e.state = "dead"; e.deadTimer = 0.9; onEnemyKill(e); continue; }
           }
         }
