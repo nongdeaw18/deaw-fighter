@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.26 Beta";
+const GAME_VER = "High School Fighter V.1.27 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -943,13 +943,13 @@ function bindAutoFullscreen() {
   if (autoFsBound) return;
   autoFsBound = true;
   const trigger = (ev) => {
-    if (ev?.target?.closest?.("#btn-fs, .aa-fs-btn")) return;
+    if (ev?.target?.closest?.("input, textarea, select, label, #aa-name, #aa-pass, #btn-fs, #aa-btn-fs, .aa-fs-btn")) return;
+    if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
     if (!fsEl) tryFullscreen(false);
   };
   document.addEventListener("pointerdown", trigger, { passive: true });
   document.addEventListener("click", trigger, { passive: true });
-  document.addEventListener("keydown", trigger, { passive: true });
 }
 
 function stopLoop() {
@@ -1044,6 +1044,10 @@ function renderLogin() {
     };
     reader.readAsDataURL(f);
   };
+  root.querySelector("#aa-name")?.addEventListener("input", (ev) => {
+    profile.name = ev.target.value;
+    saveProfile();
+  });
   root.querySelector("#aa-login-form").onsubmit = (e) => {
     e.preventDefault();
     tryFullscreen();
@@ -1306,10 +1310,20 @@ function renderPrepHub() {
           </button>
         `).join("")}
       </div>
-      <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">2) เลือกครูผู้พิทักษ์ (1 ตัว)${isLocked ? " 🔒" : ""}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+        <div style="font-size:12px;font-weight:900;color:#fde68a;">2) เลือกครูผู้พิทักษ์ (Lv.${profile.guardianLevel || 1}/5)${isLocked && !swapReady ? " 🔒" : ""}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${(profile.guardianLevel || 1) < 5
+            ? `<button type="button" id="btn-guard-up-inline" class="aa-tab-pill active" style="padding:4px 10px;font-size:11px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:1px solid #fde047;">📖 ตีบวกสกิลครู Lv.${(profile.guardianLevel || 1) + 1} (💰${280 + ((profile.guardianLevel || 1) - 1) * 140})</button>`
+            : `<span class="aa-tab-pill" style="padding:4px 10px;font-size:11px;color:#4ade80;">⭐ สกิลครู MAX Lv.5</span>`}
+          ${isLocked && !swapReady
+            ? `<button type="button" id="btn-guard-swap-inline" class="aa-tab-pill active" style="padding:4px 10px;font-size:11px;background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:1px solid #c4b5fd;">🔀 ซื้อสิทธิ์เปลี่ยนครู (💰320)</button>`
+            : ""}
+        </div>
+      </div>
       <div class="aa-cards-4">
         ${GUARDIAN_LIST.map((gu) => `
-          <button type="button" class="aa-choice-card ${profile.guardianId === gu.id ? "selected" : ""}" data-pick-guard="${gu.id}" ${isLocked && profile.guardianId !== gu.id ? `disabled style="opacity:0.42;cursor:not-allowed;"` : ""}>
+          <button type="button" class="aa-choice-card ${profile.guardianId === gu.id ? "selected" : ""}" data-pick-guard="${gu.id}" ${isLocked && !swapReady && profile.guardianId !== gu.id ? `disabled style="opacity:0.42;cursor:not-allowed;"` : ""}>
             <img src="${esc(gu.portrait)}" alt="${esc(gu.name)}" style="width:clamp(48px,10.5vh,68px);height:clamp(48px,10.5vh,68px);object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.75));">
             <div class="aa-choice-title">${esc(gu.name)}</div>
             <div class="aa-choice-sub">✦ ${esc(gu.skill)}</div>
@@ -1579,6 +1593,26 @@ function renderPrepHub() {
       saveProfile();
       renderPrepHub();
     };
+  });
+  root.querySelector("#btn-guard-up-inline")?.addEventListener("click", () => {
+    const curLv = profile.guardianLevel || 1;
+    if (curLv >= 5) { showToast("ครูผู้พิทักษ์เลเวลสูงสุดแล้ว!"); return; }
+    const cost = 280 + (curLv - 1) * 140;
+    if (profile.coins < cost) { showToast(`เหรียญไม่พอ (ต้องใช้ 💰${cost})`); return; }
+    profile.coins -= cost;
+    profile.guardianLevel = curLv + 1;
+    saveProfile();
+    showToast(`📖 อัปเกรดครูผู้พิทักษ์เป็น Lv.${profile.guardianLevel} สำเร็จ!`);
+    renderPrepHub();
+  });
+  root.querySelector("#btn-guard-swap-inline")?.addEventListener("click", () => {
+    const cost = 320;
+    if (profile.coins < cost) { showToast(`เหรียญไม่พอ (ต้องใช้ 💰${cost})`); return; }
+    profile.coins -= cost;
+    profile.guardianSwapReady = true;
+    saveProfile();
+    showToast("🔀 ปลดล็อกสิทธิ์เปลี่ยนครูแล้ว! กดเลือกครูที่ต้องการได้เลย");
+    renderPrepHub();
   });
   root.querySelectorAll("[data-pick-guard]").forEach((b) => {
     b.onclick = () => {
@@ -3884,16 +3918,17 @@ function startArena(mode) {
       if (a && a.hp > 0 && inView(a.x, a.y, 160)) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.78) });
     }
     for (const e of battle.enemies) {
-      if (!inView(e.x, e.y, 180) || !inLight(e.x, e.y, 12)) continue;
+      if (!inView(e.x, e.y, 180)) continue;
+      if (!e.sheet && !inLight(e.x, e.y, 12)) continue;
       const eFade = lightFade(e.x, e.y);
-      if (eFade <= 0.02) continue;
       drawList.push({
         y: e.y,
         draw: () => {
           ctx.save();
-          ctx.globalAlpha = eFade;
+          // Draw enemy body fully so the semi-transparent dark shadow overlay naturally turns outer enemies into faint silhouettes!
           drawUnit(e, 0.86);
-          if (e.hp > 0 && e.role !== "boss") {
+          if (e.hp > 0 && e.role !== "boss" && eFade > 0.15) {
+            ctx.globalAlpha = eFade;
             const bw = 48 * e.scale, bx = e.x - bw / 2, by = e.y - 90 * e.scale;
             ctx.fillStyle = "rgba(0,0,0,0.68)"; ctx.fillRect(bx, by, bw, 6);
             ctx.fillStyle = e.role === "miniboss" ? "#f97316" : "#ef4444";
@@ -4103,20 +4138,20 @@ function startArena(mode) {
           lightCtx.fillStyle = "rgba(5, 5, 10, 1)";
         } else if (battle.isNight) {
           const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-          lg.addColorStop(0.0, "rgba(6, 10, 26, 0.14)");
-          lg.addColorStop(0.35, "rgba(5, 9, 24, 0.24)");
-          lg.addColorStop(0.62, "rgba(4, 7, 20, 0.56)");
-          lg.addColorStop(0.86, "rgba(3, 5, 16, 0.80)");
-          lg.addColorStop(1.0, "rgba(3, 5, 14, 0.88)");
+          lg.addColorStop(0.0, "rgba(6, 10, 26, 0.12)");
+          lg.addColorStop(0.35, "rgba(5, 9, 24, 0.22)");
+          lg.addColorStop(0.62, "rgba(4, 7, 20, 0.48)");
+          lg.addColorStop(0.86, "rgba(3, 5, 16, 0.68)");
+          lg.addColorStop(1.0, "rgba(3, 5, 14, 0.74)");
           lightCtx.fillStyle = lg;
         } else {
-          // Daytime Intro Spotlight / Blind / Transition curtain
+          // Daytime Intro Spotlight / Blind / Transition curtain (semi-transparent outer edge so monster silhouettes stay faintly visible!)
           const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
           lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
           lg.addColorStop(0.35, "rgba(5, 5, 10, 0)");
-          lg.addColorStop(0.65, "rgba(5, 5, 10, 0.45)");
-          lg.addColorStop(0.88, "rgba(5, 5, 10, 0.82)");
-          lg.addColorStop(1.0, "rgba(5, 5, 10, 0.94)");
+          lg.addColorStop(0.65, "rgba(5, 5, 10, 0.36)");
+          lg.addColorStop(0.88, "rgba(5, 5, 10, 0.64)");
+          lg.addColorStop(1.0, "rgba(5, 5, 10, 0.76)");
           lightCtx.fillStyle = lg;
         }
         lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
