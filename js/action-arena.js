@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.42 Beta";
+const GAME_VER = "High School Fighter V.1.43 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -535,14 +535,59 @@ function loadPowerStrip4x1(url, cols = 4, solidBlackKey = false) {
           if (isWhiteBg) {
             const id = cctx.getImageData(0, 0, cw, ch);
             const d = id.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const r = d[i], g = d[i + 1], b = d[i + 2];
-              const minC = Math.min(r, g, b);
-              const maxC = Math.max(r, g, b);
-              if (minC > 224 && maxC - minC < 28) {
-                d[i + 3] = 0;
-              } else if (minC > 195 && maxC - minC < 32) {
-                d[i + 3] = Math.round(d[i + 3] * Math.max(0, (228 - minC) / 33));
+            const padX = Math.max(8, Math.round(cw * 0.08));
+            const padY = Math.max(8, Math.round(ch * 0.08));
+            for (let y = 0; y < ch; y++) {
+              let fy = 1;
+              if (y < padY) { const t = y / padY; fy = t * t * (3 - 2 * t); }
+              else if (y >= ch - padY) { const t = (ch - 1 - y) / padY; fy = t * t * (3 - 2 * t); }
+              const rowOff = y * cw * 4;
+              for (let x = 0; x < cw; x++) {
+                const i = rowOff + x * 4;
+                const r = d[i], g = d[i + 1], b = d[i + 2];
+                const minC = Math.min(r, g, b);
+                const maxC = Math.max(r, g, b);
+                let a = d[i + 3];
+                if (minC > 224 && maxC - minC < 28) a = 0;
+                else if (minC > 195 && maxC - minC < 32) a = Math.round(a * Math.max(0, (228 - minC) / 33));
+                if (a > 0) {
+                  let fm = fy;
+                  if (x < padX) { const tx = x / padX; fm *= tx * tx * (3 - 2 * tx); }
+                  else if (x >= cw - padX) { const tx = (cw - 1 - x) / padX; fm *= tx * tx * (3 - 2 * tx); }
+                  if (fm < 0.999) a = Math.round(a * fm);
+                }
+                d[i + 3] = a;
+              }
+            }
+            cctx.putImageData(id, 0, 0);
+          } else if (isBlackBg && !solidBlackKey) {
+            // Pre-bake black-level clamp + 4-side smoothstep feathering ONCE at load time for zero-box screen-blend FX!
+            const id = cctx.getImageData(0, 0, cw, ch);
+            const d = id.data;
+            const padX = Math.max(10, Math.round(cw * 0.14));
+            const padY = Math.max(10, Math.round(ch * 0.14));
+            for (let y = 0; y < ch; y++) {
+              let fy = 1;
+              if (y < padY) { const t = y / padY; fy = t * t * (3 - 2 * t); }
+              else if (y >= ch - padY) { const t = (ch - 1 - y) / padY; fy = t * t * (3 - 2 * t); }
+              const rowOff = y * cw * 4;
+              for (let x = 0; x < cw; x++) {
+                const i = rowOff + x * 4;
+                const R = d[i], G = d[i + 1], B = d[i + 2];
+                const maxC = R > G ? (R > B ? R : B) : (G > B ? G : B);
+                if (maxC <= 30) {
+                  d[i] = 0; d[i + 1] = 0; d[i + 2] = 0;
+                  continue;
+                }
+                let m = fy;
+                if (x < padX) { const tx = x / padX; m *= tx * tx * (3 - 2 * tx); }
+                else if (x >= cw - padX) { const tx = (cw - 1 - x) / padX; m *= tx * tx * (3 - 2 * tx); }
+                if (maxC < 64) m *= (maxC - 30) / 34;
+                if (m < 0.999) {
+                  d[i] = Math.round(R * m);
+                  d[i + 1] = Math.round(G * m);
+                  d[i + 2] = Math.round(B * m);
+                }
               }
             }
             cctx.putImageData(id, 0, 0);
@@ -612,12 +657,29 @@ function loadCombatFxGrid(url, cols = 4, rows = 1) {
             cctx.drawImage(img, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
             const id = cctx.getImageData(0, 0, cw, ch);
             const d = id.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const rr = d[i], gg = d[i + 1], bb = d[i + 2];
-              const minC = Math.min(rr, gg, bb);
-              const maxC = Math.max(rr, gg, bb);
-              if (minC > 224 && maxC - minC < 26) d[i + 3] = 0;
-              else if (minC > 195 && maxC - minC < 30) d[i + 3] = Math.round(d[i + 3] * Math.max(0, (228 - minC) / 33));
+            const padX = Math.max(6, Math.round(cw * 0.08));
+            const padY = Math.max(6, Math.round(ch * 0.1));
+            for (let y = 0; y < ch; y++) {
+              let fy = 1;
+              if (y < padY) { const t = y / padY; fy = t * t * (3 - 2 * t); }
+              else if (y >= ch - padY) { const t = (ch - 1 - y) / padY; fy = t * t * (3 - 2 * t); }
+              const rowOff = y * cw * 4;
+              for (let x = 0; x < cw; x++) {
+                const i = rowOff + x * 4;
+                const rr = d[i], gg = d[i + 1], bb = d[i + 2];
+                const minC = Math.min(rr, gg, bb);
+                const maxC = Math.max(rr, gg, bb);
+                let a = d[i + 3];
+                if (minC > 224 && maxC - minC < 26) a = 0;
+                else if (minC > 195 && maxC - minC < 30) a = Math.round(a * Math.max(0, (228 - minC) / 33));
+                if (a > 0) {
+                  let fm = fy;
+                  if (x < padX) { const tx = x / padX; fm *= tx * tx * (3 - 2 * tx); }
+                  else if (x >= cw - padX) { const tx = (cw - 1 - x) / padX; fm *= tx * tx * (3 - 2 * tx); }
+                  if (fm < 0.999) a = Math.round(a * fm);
+                }
+                d[i + 3] = a;
+              }
             }
             cctx.putImageData(id, 0, 0);
             rowFrames.push(cv);
