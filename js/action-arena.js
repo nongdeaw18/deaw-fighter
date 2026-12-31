@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=18";
+} from "./drop-catalog.js?v=19";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.34 Beta";
+const GAME_VER = "High School Fighter V.1.35 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2344,6 +2344,10 @@ function startArena(mode) {
     const rolledElement = isBossOrMini
       ? bossElementPool[Math.floor(Math.random() * bossElementPool.length)]
       : (tpl.element || "");
+    const bossLinePool = ["normal", "cyber", "magic"];
+    const rolledLine = (mode === "boss" && isBossOrMini)
+      ? bossLinePool[Math.floor(Math.random() * bossLinePool.length)]
+      : (tpl.line || "normal");
     const e = {
       id: tpl.id + "_" + Math.random().toString(36).slice(2, 7),
       tpl,
@@ -2361,7 +2365,7 @@ function startArena(mode) {
       range: tpl.range,
       scale: (tpl.scale || 1) * v.scaleMult,
       variant: v,
-      line: tpl.line || "normal",
+      line: rolledLine,
       element: rolledElement,
       archetype: tpl.archetype || "melee",
       role: tpl.role || "mob",
@@ -2473,18 +2477,34 @@ function startArena(mode) {
 
     if (mode === "boss") {
       applyEnv(true);
-      const bLvl = profile.bossLevel;
+      const bLvl = Math.max(1, profile.bossLevel || 1);
+      battle.wave = bLvl;
+      battle.dangerTier = bLvl;
       const specialBoss = pickMilestoneBoss(bLvl);
       const bosses = ENEMY_ROSTER.filter((e) => e.role === "boss" && !e.isLastBoss && !e.milestoneBoss);
-      const pickBoss = specialBoss || bosses[(bLvl - 1) % bosses.length];
-      spawnEnemy(pickBoss, 1 + (bLvl - 1) * 0.45, 1 + (bLvl - 1) * 0.25, hero.x + 420, hero.y, "boss");
-      triggerBossAlert();
-      const escPool = ENEMY_ROSTER.filter((e) => e.role === "mob");
-      for (let i = 0; i < 2; i++) {
-        spawnEnemy(escPool[Math.floor(Math.random() * escPool.length)], 1 + (bLvl - 1) * 0.25, 1 + (bLvl - 1) * 0.15, hero.x + 340 + i * 70, hero.y - 110 + i * 220);
+      const subBossPool = ENEMY_ROSTER.filter((e) => (e.role === "boss" || e.role === "miniboss") && !e.isLastBoss && !e.milestoneBoss);
+      const mainBoss = specialBoss || bosses[(bLvl - 1) % bosses.length];
+      const bossCount = bLvl >= 10 ? 4 : bLvl >= 6 ? 3 : bLvl >= 3 ? 2 : 1;
+      const hpSc = 1 + (bLvl - 1) * 0.34;
+      const atkSc = 1 + (bLvl - 1) * 0.17;
+      // Spawn BOSSES ONLY (zero normal mobs!) — scaling in count, strength, random element & random line!
+      const bx0 = Math.max(WALK_LEFT + 80, Math.min(WALK_RIGHT - 80, hero.x + 420));
+      spawnEnemy(mainBoss, hpSc, atkSc, bx0, hero.y, "boss");
+      for (let i = 1; i < bossCount; i++) {
+        const extraTpl = subBossPool[Math.floor(Math.random() * subBossPool.length)];
+        const ang = ((i % 2 === 1 ? 1 : -1) * (0.45 + i * 0.28));
+        const ex = Math.max(WALK_LEFT + 80, Math.min(WALK_RIGHT - 80, hero.x + Math.cos(ang) * 440));
+        const ey = Math.max(WALK_TOP + 60, Math.min(WALK_BOTTOM - 60, hero.y + Math.sin(ang) * 240));
+        spawnEnemy(extraTpl, hpSc * 0.85, atkSc * 0.92, ex, ey, "boss");
       }
-      showBanner(pickBoss.isLastBoss ? "👑 ครูเดียวเดอะลาสบอสมาแล้ว !!!" : pickBoss.isDeawBoss ? `👑 ${pickBoss.name} ปรากฏตัว!` : `👑 ล่าบอส Lv.${bLvl} · ${pickBoss.name}`, true);
-      if (wavePill) { wavePill.textContent = `👑 ล่าบอส Lv.${bLvl}`; wavePill.classList.add("boss"); }
+      triggerBossAlert();
+      showBanner(
+        mainBoss.isLastBoss
+          ? `👑 ล่าบอส Lv.${bLvl} · ครูเดียวเดอะลาสบอสมาแล้ว !!!`
+          : `👑 ล่าบอส Lv.${bLvl} · ${mainBoss.name}${bossCount > 1 ? ` (+บอสอีก ${bossCount - 1} ตัว!)` : ""}`,
+        true
+      );
+      if (wavePill) { wavePill.textContent = `👑 ล่าบอส Lv.${bLvl} (${bossCount} บอส)`; wavePill.classList.add("boss"); }
       return;
     }
 
@@ -2727,9 +2747,14 @@ function startArena(mode) {
     if (e.role === "boss" && (mode === "boss" || Math.random() < 0.7)) {
       battle.loots.push({ x: e.x - 20, y: e.y + 6, type: "ticket", val: 1, life: 30 });
     }
-    const dropped = rollDrop(mode, battle.wave, e.role);
-    if (dropped) {
-      battle.loots.push({ x: e.x + (Math.random() - 0.5) * 28, y: e.y - 8, type: "gear", gear: dropped, life: 35 });
+    const dropRolls = (mode === "boss" && e.role === "boss")
+      ? (battle.wave >= 10 ? 3 : battle.wave >= 5 ? 2 : 1)
+      : 1;
+    for (let r = 0; r < dropRolls; r++) {
+      const dropped = rollDrop(mode, battle.wave, e.role);
+      if (dropped) {
+        battle.loots.push({ x: e.x + (Math.random() - 0.5) * 48, y: e.y + (Math.random() - 0.5) * 24, type: "gear", gear: dropped, life: 35 });
+      }
     }
   };
 
@@ -3998,9 +4023,32 @@ function startArena(mode) {
         if (battle.popups[i].life <= 0) battle.popups.splice(i, 1);
       }
 
-      // Horde x5 Wave Progression (18-20 alive at LV.1 scaling to 30 max, pack spawns, Conqueror Flag on clear!)
-      if (mode === "boss" || mode === "pvp") {
+      // Endless Boss Hunt (Bosses ONLY, infinite scaling!) / PvP / Endless Wave Progression
+      if (mode === "pvp") {
         if (battle.enemies.filter((e) => e.hp > 0).length === 0) finishBattle(true);
+      } else if (mode === "boss") {
+        const aliveBosses = battle.enemies.filter((e) => e.hp > 0).length;
+        if (aliveBosses === 0) {
+          if (!battle.bossNextDelay) {
+            // Auto-collect all boss loots, advance Boss Level, heal +25%, and prepare next stronger boss wave!
+            for (const l of battle.loots) collectLoot(l);
+            battle.loots = [];
+            const clearedLv = profile.bossLevel || 1;
+            profile.bossLevel = clearedLv + 1;
+            profile.wins.boss = (profile.wins.boss || 0) + 1;
+            battle.runTickets += 1;
+            hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * 0.25));
+            saveProfile();
+            battle.bossNextDelay = 1.8;
+            showBanner(`🏆 ชนะบอส Lv.${clearedLv}! +1🎟️ · เตรียมพบบอส Lv.${profile.bossLevel}!`, true);
+          } else {
+            battle.bossNextDelay -= dt;
+            if (battle.bossNextDelay <= 0) {
+              battle.bossNextDelay = 0;
+              spawnWave(profile.bossLevel);
+            }
+          }
+        }
       } else {
         battle.elapsed += dt;
         const aliveCount = battle.enemies.filter((e) => e.hp > 0).length;

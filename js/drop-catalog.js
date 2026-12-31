@@ -604,11 +604,17 @@ export function rollDrop(mode, wave, role = "mob") {
 
   let pool;
   if (mode === "boss") {
-    // Boss Hunt guarantees Cyber / Magic, heavily weighted toward T3-T4!
+    // Endless Boss Hunt: higher Boss Level => dramatically higher T3-T4 Cyber/Magic Legendary gear!
+    const bLvl = Math.max(1, Number(wave) || 1);
     const roll = Math.random();
-    const targetTier = isBoss ? (roll < 0.7 ? 4 : 3) : (roll < 0.3 ? 4 : roll < 0.8 ? 3 : 2);
-    pool = GEAR_CATALOG.filter((g) => g.line !== "normal" && g.tier === targetTier);
-    if (!pool.length) pool = GEAR_CATALOG.filter((g) => g.line !== "normal" && g.tier >= 2);
+    let targetTier = 2;
+    if (bLvl >= 10) targetTier = roll < 0.95 ? 4 : 3;
+    else if (bLvl >= 6) targetTier = roll < 0.75 ? 4 : 3;
+    else if (bLvl >= 3) targetTier = roll < 0.45 ? 4 : 3;
+    else targetTier = isBoss ? (roll < 0.25 ? 4 : roll < 0.75 ? 3 : 2) : (roll < 0.5 ? 3 : 2);
+    const preferHighLine = bLvl >= 3 || isBoss;
+    pool = GEAR_CATALOG.filter((g) => (preferHighLine ? g.line !== "normal" : true) && g.tier === targetTier);
+    if (!pool.length) pool = GEAR_CATALOG.filter((g) => g.tier >= Math.min(3, targetTier));
   } else if (mode === "coop") {
     const r = Math.random();
     if (isBoss || r > 0.45) pool = GEAR_CATALOG.filter((g) => (g.line === "cyber" || g.line === "magic") && g.tier <= (wave >= 5 || isBoss ? 4 : 3));
