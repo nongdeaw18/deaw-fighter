@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.01 Beta";
+const GAME_VER = "High School Fighter V.1.02 Beta";
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -1647,6 +1647,7 @@ function startArena(mode) {
   lightCanvas.width = ARENA_W;
   lightCanvas.height = ARENA_H;
   const lightCtx = lightCanvas.getContext("2d");
+  let lastLightX = -9999, lastLightY = -9999, lastLightR = -1;
   let bgPattern = null;
   let bgPatternSrc = "";
 
@@ -2482,10 +2483,10 @@ function startArena(mode) {
     ctx.ellipse(u.x, u.y + 4, 28 * sc, 10 * sc, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Foot Aura Ring (4x2 glowing ring from assets/effects/auras/*.jpg with screen blend!)
+    // Foot Aura Ring (4x2 glowing ring from assets/effects/auras/*.jpg with softer screen blend to prevent white blowout)
     const uEl = u.atkElement || u.element || u.defElement || "";
     const auraSheet = auraCache.get(uEl);
-    if (auraSheet && u.hp > 0) {
+    if (auraSheet && u.hp > 0 && (u === hero || u.role === "boss" || u.role === "miniboss")) {
       const fList = auraSheet.frames || auraSheet.rowsOut[0];
       const fIdx = Math.floor(u.animT * (u.state === "run" || u.state === "dash" ? 11 : 7)) % fList.length;
       const af = fList[fIdx];
@@ -2493,7 +2494,7 @@ function startArena(mode) {
       const ah = aw * (auraSheet.h / auraSheet.w);
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = u.state === "idle" ? 0.85 : 1.0;
+      ctx.globalAlpha = u.state === "idle" ? 0.58 : 0.72;
       ctx.drawImage(af, u.x - aw / 2, drawY - ah * 0.56 + 6, aw, ah);
       ctx.restore();
     }
@@ -2513,7 +2514,7 @@ function startArena(mode) {
       const ch = cw * (ca.h / Math.max(1, ca.w));
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = Math.min(1, 0.58 + ramp * 0.42);
+      ctx.globalAlpha = Math.min(0.86, 0.48 + ramp * 0.38);
       ctx.drawImage(pf, u.x - cw / 2 + wobbleX, drawY - ch * 0.56 + 4 + wobbleY, cw, ch);
       ctx.restore();
     } else if (u === hero && hero.isCharging && auraSheet) {
@@ -2529,11 +2530,6 @@ function startArena(mode) {
 
     if (frame) {
       ctx.save();
-      if (u.variant?.filter && u.variant.filter !== "none") ctx.filter = u.variant.filter;
-      if (u.role === "boss" && u.hp > 0) {
-        ctx.shadowColor = "#ef4444";
-        ctx.shadowBlur = 22 + Math.sin(performance.now() * 0.008) * 6;
-      }
       const isRun = u.state === "run";
       const isWalk = u.state === "walk";
       const runBob = isRun ? -Math.abs(Math.sin(u.animT * 14)) * 7 : isWalk ? -Math.abs(Math.sin(u.animT * 9)) * 3 : 0;
@@ -2545,9 +2541,6 @@ function startArena(mode) {
       ctx.scale((u.facing >= 0 ? sc : -sc) * sqX, sc * sqY);
       ctx.drawImage(frame, -s.w / 2, -s.h + 14);
       ctx.restore();
-      if (u === hero && isRun && Math.random() < 0.28) {
-        battle.particles.push({ x: hero.x - hero.facing * 16, y: hero.y + 2, vx: -hero.facing * (35 + Math.random() * 45), vy: -18 - Math.random() * 24, r: 3.5 + Math.random() * 2.5, life: 0.28, maxLife: 0.28, color: "rgba(226,232,240,0.68)" });
-      }
     } else {
       // Fallback silhouette while sheet loads
       ctx.fillStyle = u === hero ? hero.cls.color : "#ef4444";
@@ -2994,7 +2987,9 @@ function startArena(mode) {
     const vis = getHeroVision();
     const camX = Math.max(0, Math.min(WORLD_W - ARENA_W, hero.x - ARENA_W / 2));
     const camY = Math.max(0, Math.min(WORLD_H - ARENA_H, hero.y - ARENA_H / 2));
-    ctx.clearRect(0, 0, ARENA_W, ARENA_H);
+    ctx.fillStyle = "#141418";
+    ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+    const inView = (x, y, m = 160) => x >= camX - m && x <= camX + ARENA_W + m && y >= camY - m && y <= camY + ARENA_H + m;
     ctx.save();
     if (battle.shake > 0) {
       ctx.translate((Math.random() - 0.5) * battle.shake, (Math.random() - 0.5) * battle.shake);
@@ -3022,26 +3017,16 @@ function startArena(mode) {
         }
       }
     }
-    // Soft glowing arena boundary line (instead of flat box)
-    ctx.save();
-    ctx.setLineDash([18, 12]);
-    ctx.strokeStyle = "rgba(250,204,21,0.42)";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(WALK_LEFT - 14, WALK_TOP - 14, WALK_RIGHT - WALK_LEFT + 28, WALK_BOTTOM - WALK_TOP + 28);
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // Charge telegraph lines & vision circle removed per user request (clean real-FX combat!)
+    // Canvas dashed arena boundary line & charge telegraph lines removed for clean, flicker-free rendering!
 
     // Loots on ground — bobbing + tier glow (revealed naturally by light radius)
     const bob = Math.sin(ts * 0.006) * 4;
     for (const l of battle.loots) {
+      if (!inView(l.x, l.y, 64)) continue;
       if (l.type === "gear" && l.gear) {
         const gi = loadSimpleImg(l.gear.img);
         const tc = TIER_COLORS[l.gear.tier] || TIER_COLORS[1];
         ctx.save();
-        ctx.shadowColor = tc.border;
-        ctx.shadowBlur = l.gear.tier >= 3 ? 16 : 8;
         ctx.fillStyle = tc.bg;
         ctx.beginPath(); ctx.arc(l.x, l.y - 12 + bob, 20, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = tc.border; ctx.lineWidth = 2; ctx.stroke();
@@ -3049,8 +3034,6 @@ function startArena(mode) {
         ctx.restore();
       } else {
         ctx.save();
-        ctx.shadowColor = l.type === "ticket" ? "#e879f9" : l.type === "coin" ? "#facc15" : "#4ade80";
-        ctx.shadowBlur = 10;
         ctx.font = "22px sans-serif"; ctx.textAlign = "center";
         ctx.fillText(l.type === "coin" ? "💰" : l.type === "ticket" ? "🎟️" : "💚", l.x, l.y + bob);
         ctx.restore();
@@ -3060,6 +3043,7 @@ function startArena(mode) {
     // Depth-sorted actors (draw ALL enemies normally so smooth darkness overlay gradually reveals them)
     const drawList = [{ y: hero.y, draw: () => drawUnit(hero, 0.72) }];
     for (const pr of battle.props || []) {
+      if (!inView(pr.x, pr.y, 180)) continue;
       const pSet = pr.isHeavy ? battle.heavyProps : battle.liftProps;
       const pImg = pSet?.list?.[pr.idx % (pSet.list.length || 1)];
       if (!pImg) continue;
@@ -3110,7 +3094,7 @@ function startArena(mode) {
             ctx.save();
             ctx.fillStyle = "rgba(0,0,0,0.28)";
             ctx.beginPath(); ctx.ellipse(pu.x + lungeX * 0.5, pu.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
-            if (pu.hurtTimer > 0 && Math.floor(pu.hurtTimer * 18) % 2 === 0) ctx.filter = "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(4)";
+            if (pu.hurtTimer > 0 && Math.floor(pu.hurtTimer * 18) % 2 === 0) ctx.globalAlpha = 0.52;
             ctx.translate(pu.x + lungeX, pu.y + strideY);
             if (tilt) ctx.rotate(tilt);
             ctx.scale(pu.facing >= 0 ? 1 : -1, breathY);
@@ -3121,9 +3105,10 @@ function startArena(mode) {
       });
     }
     for (const a of battle.allies || []) {
-      if (a && a.hp > 0) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.78) });
+      if (a && a.hp > 0 && inView(a.x, a.y, 160)) drawList.push({ y: a.y, draw: () => drawUnit(a, 0.78) });
     }
     for (const e of battle.enemies) {
+      if (!inView(e.x, e.y, 180)) continue;
       drawList.push({
         y: e.y,
         draw: () => {
@@ -3158,7 +3143,7 @@ function startArena(mode) {
         const bh = bw * (bs.h / Math.max(1, bs.w));
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = Math.min(1, (gf.life / gf.maxLife) * 1.5);
+        ctx.globalAlpha = Math.min(0.75, (gf.life / gf.maxLife) * 1.1);
         ctx.drawImage(bf, hero.x - bw / 2, hero.y - bh * 0.55, bw, bh);
         ctx.restore();
       }
@@ -3190,8 +3175,10 @@ function startArena(mode) {
       ctx.drawImage(battle.petFx.img, battle.petFx.x - 28, battle.petFx.y - 52, 56, 56);
     }
 
-    // Real-image Melee Slash / Punch Arc FX (assets/effects/combat/*.png|jpg — zero Canvas blobs!)
+    // Real-image Melee Slash / Punch Arc FX (capped & viewport-culled for zero GPU flicker!)
+    if (battle.slashFx.length > 16) battle.slashFx.splice(0, battle.slashFx.length - 16);
     for (const fx of battle.slashFx) {
+      if (!inView(fx.x, fx.y, 180)) continue;
       const prog = Math.min(0.999, Math.max(0, 1 - fx.life / fx.maxLife));
       const set = fx.isEnemy ? (battle.fxMonsterSlash || battle.fxPunch) : battle.fxPunch;
       const frames = set?.rowsOut?.[0];
@@ -3200,7 +3187,7 @@ function startArena(mode) {
         const drawW = Math.max(96, fx.r * 2.1);
         const drawH = drawW * (set.h / Math.max(1, set.w));
         ctx.save();
-        ctx.globalAlpha = Math.min(1, (fx.life / fx.maxLife) * 1.4);
+        ctx.globalAlpha = Math.min(0.9, (fx.life / fx.maxLife) * 1.2);
         ctx.translate(fx.x, fx.y);
         ctx.scale(fx.facing != null ? fx.facing : 1, 1);
         ctx.drawImage(pf, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -3208,20 +3195,13 @@ function startArena(mode) {
       }
     }
 
-    // Impact Sparks & Particles
-    for (const pt of battle.particles) {
-      const a = Math.max(0, pt.life / pt.maxLife);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.fillStyle = pt.color;
-      ctx.shadowColor = pt.color;
-      ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * a + 0.6, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
+    // Canvas-drawn spark particles disabled (prevents GPU shadowBlur/flicker on mobile!)
+    if (battle.particles.length) battle.particles.length = 0;
 
-    // Real-image Projectiles: element-proj-4x6 for elemental, mage-orb-4x1 for Mage, paper-plane for Archer!
+    // Real-image Projectiles (capped & viewport-culled!)
+    if (battle.projectiles.length > 40) battle.projectiles.splice(0, battle.projectiles.length - 40);
     for (const pr of battle.projectiles) {
+      if (!inView(pr.x, pr.y, 160)) continue;
       const ang = Math.atan2(pr.vy, pr.vx);
       if (pr.isCharged && battle.fxChargeBlast?.frames?.length) {
         const cb = battle.fxChargeBlast;
@@ -3281,21 +3261,26 @@ function startArena(mode) {
 
     ctx.restore();
 
-    // Smooth Radial Light Radius / Darkness Overlay (ABOVE background/player/enemies, BELOW damage popups & HUD)
+    // Cached Radial Light Radius / Darkness Overlay (redraws only when hero moves or radius shifts)
     const hx = hero.x - camX;
     const hy = hero.y - camY - 24;
-    const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP + Math.sin(ts * 0.0071) * (LIGHT_FLICKER_AMP * 0.35);
-    const outerR = Math.max(LIGHT_INNER_RADIUS + 40, LIGHT_OUTER_RADIUS + flicker);
-    lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
-    const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-    lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
-    lg.addColorStop(0.25, "rgba(5, 5, 10, 0)");
-    lg.addColorStop(0.45, "rgba(5, 5, 10, 0.25)");
-    lg.addColorStop(0.65, "rgba(5, 5, 10, 0.62)");
-    lg.addColorStop(0.85, "rgba(5, 5, 10, 0.88)");
-    lg.addColorStop(1.0, "rgba(5, 5, 10, 0.97)");
-    lightCtx.fillStyle = lg;
-    lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
+    const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP;
+    const outerR = Math.round(Math.max(LIGHT_INNER_RADIUS + 40, LIGHT_OUTER_RADIUS + flicker));
+    if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 6) {
+      lastLightX = hx;
+      lastLightY = hy;
+      lastLightR = outerR;
+      lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
+      const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
+      lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
+      lg.addColorStop(0.25, "rgba(5, 5, 10, 0)");
+      lg.addColorStop(0.45, "rgba(5, 5, 10, 0.25)");
+      lg.addColorStop(0.65, "rgba(5, 5, 10, 0.62)");
+      lg.addColorStop(0.85, "rgba(5, 5, 10, 0.88)");
+      lg.addColorStop(1.0, "rgba(5, 5, 10, 0.97)");
+      lightCtx.fillStyle = lg;
+      lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
+    }
     ctx.drawImage(lightCanvas, 0, 0);
 
     // Render Solid Prop-Sized Conqueror Flag when wave is cleared
