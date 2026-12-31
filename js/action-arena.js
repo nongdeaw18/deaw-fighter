@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.13 Beta";
+const GAME_VER = "High School Fighter V.1.14 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;

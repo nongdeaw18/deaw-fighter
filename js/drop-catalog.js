@@ -408,13 +408,13 @@ export const ENEMY_ROSTER = [
 
   // === 1 OLD MAIN BOSS ===
   { id: "boss_demon", name: "จอมารครูเดียว", sheet: "./assets/bosses/sheets-8x10/demon-lord.png", bgType: "white", line: "magic", element: "dark", archetype: "aoe", hp: 780, atk: 30, def: 6, speed: 120, range: 240, scale: 1.78, role: "boss" },
-  // === 8x8 STAGE BOSS (idle 0, run 1, atk 2, skill 3, hurt 4, dead 5, jump 6, dash 7) ===
+  // === 6x8 STAGE BOSS (idle 0, run 1, atk 2, skill 3, hurt 4, dead 5, jump 6, dash 7) ===
   {
     id: "boss_winged_lion",
     name: "บอสราชสีห์มีปีก",
-    sheet: "./assets/bosses/sheets-8x8/winged-lion-boss.jpg",
+    sheet: "./assets/bosses/sheets-6x8/winged-lion-boss.jpg",
     bgType: "black",
-    cols: 8,
+    cols: 6,
     rows: 8,
     rowMap: { idle: 0, walk: 1, run: 1, attack: 2, skill: 3, hurt: 4, dead: 5, jump: 6, dash: 7, guard: 0 },
     line: "magic",
@@ -426,7 +426,6 @@ export const ENEMY_ROSTER = [
     speed: 132,
     range: 235,
     scale: 1.56,
-    flipFacing: true,
     role: "boss",
   },
 
