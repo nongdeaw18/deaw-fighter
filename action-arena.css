@@ -346,14 +346,14 @@ html, body {
 }
 
 .aa-hud-topcenter {
-  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 40;
+  position: absolute; top: 8px; left: 43%; transform: translateX(-50%); z-index: 40;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   pointer-events: none;
 }
 .aa-wave-pill {
-  padding: 7px 26px; border: none;
+  padding: 5px 18px; border: none; white-space: nowrap;
   background: url("./assets/ui/school-pack/bar-wood-crest.png") center / 100% 100% no-repeat;
-  color: #fde047; font-size: clamp(11px, 2vh, 14px); font-weight: 900;
+  color: #fde047; font-size: clamp(10px, 1.8vh, 12.5px); font-weight: 900;
   text-shadow: 0 2px 4px #000;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.68));
 }
@@ -362,9 +362,13 @@ html, body {
   color: #fff1f2;
 }
 .aa-boss-bar-wrap {
-  width: clamp(180px, 32vw, 310px);
-  padding: 3px 8px; border-radius: 10px;
-  background: rgba(15, 23, 42, 0.88); border: 1.5px solid #ef4444;
+  width: clamp(280px, 56vw, 540px);
+  padding: 0; border: none; background: transparent;
+}
+.aa-boss-bar-wrap .aa-bar {
+  height: 11px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
 }
 
 .aa-hud-tr {
@@ -372,20 +376,20 @@ html, body {
   display: flex; align-items: center; gap: 6px;
 }
 
-/* Non-blocking floating Wave Banner */
+/* Compact bottom notification banner (half-size, non-blocking) */
 .aa-wave-banner {
-  position: absolute; top: 22%; left: 50%; transform: translate(-50%, -50%) scale(0.85);
+  position: absolute; bottom: 14px; left: 50%; transform: translate(-50%, 10px) scale(0.9);
   z-index: 50; pointer-events: none; opacity: 0;
-  max-width: min(76%, 540px); min-width: 240px;
-  padding: 14px 44px; border: none;
+  max-width: min(56%, 340px); min-width: 140px;
+  padding: 5px 18px; border: none;
   display: flex; align-items: center; justify-content: center; text-align: center;
   background: url("./assets/ui/school-pack/bar-wood-crest.png") center / 100% 100% no-repeat;
-  color: #fde047; font-size: clamp(13px, 2.5vh, 19px); font-weight: 900; line-height: 1.25;
-  text-shadow: 0 2px 6px #000;
-  filter: drop-shadow(0 10px 22px rgba(0,0,0,0.75));
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  color: #fde047; font-size: clamp(9.5px, 1.5vh, 11.5px); font-weight: 900; line-height: 1.2;
+  text-shadow: 0 1px 4px #000;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.68));
+  transition: opacity 0.22s ease, transform 0.22s ease;
 }
-.aa-wave-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.aa-wave-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 .aa-wave-banner.boss { background-image: url("./assets/ui/school-pack/btn-scroll-red.png"); color: #fff1f2; }
 
 /* Virtual Joystick (Left) — Real assets joy.webp + thumb.webp */

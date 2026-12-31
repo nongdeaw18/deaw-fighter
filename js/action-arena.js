@@ -37,7 +37,8 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.04 Beta";
+const GAME_VER = "High School Fighter V.1.05 Beta";
+const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
 const ARENA_H = 720;
@@ -2117,7 +2118,7 @@ function startArena(mode) {
     battle.waveKills = (battle.waveKills || 0) + 1;
     if (mode === "solo" || mode === "coop") {
       const wp = root.querySelector("#hud-wave-pill");
-      const waveGoalNow = 45 + (battle.dangerTier - 1) * 15;
+      const waveGoalNow = getWaveGoal(battle.dangerTier);
       if (wp) wp.textContent = `♾️ LV.${battle.dangerTier} · ${Math.min(battle.waveKills, waveGoalNow)}/${waveGoalNow}`;
     }
     const mult = mode === "coop" ? 1.4 : mode === "boss" ? 1.6 : 1.0;
@@ -2958,7 +2959,7 @@ function startArena(mode) {
       } else {
         battle.elapsed += dt;
         const aliveCount = battle.enemies.filter((e) => e.hp > 0).length;
-        const waveGoal = 45 + (battle.dangerTier - 1) * 15;
+        const waveGoal = getWaveGoal(battle.dangerTier);
 
         // If wave kill goal FOR THIS STAGE reached, stop spawning & wait until remaining enemies are cleared
         if ((battle.waveKills || 0) >= waveGoal) {
@@ -2970,7 +2971,7 @@ function startArena(mode) {
             showBanner("🚩 จงค้นหาธงผู้พิชิต!", true);
           }
         } else {
-          const targetAlive = Math.min(30, 18 + (battle.dangerTier - 1) * 4 + (mode === "coop" ? 2 : 0));
+          const targetAlive = Math.min(34, 20 + (battle.dangerTier - 1) * 4 + (mode === "coop" ? 2 : 0));
           battle.spawnTimer -= dt;
           if (aliveCount < targetAlive && battle.spawnTimer <= 0) {
             battle.spawnTimer = Math.max(0.45, 1.0 - battle.dangerTier * 0.08);
@@ -3016,7 +3017,7 @@ function startArena(mode) {
             battle.waveKills = 0;
             battle.spawnTimer = 0;
             const wavePill = root.querySelector("#hud-wave-pill");
-            const nextGoal = 45 + (battle.dangerTier - 1) * 15;
+            const nextGoal = getWaveGoal(battle.dangerTier);
             if (wavePill) wavePill.textContent = `♾️ LV.${battle.dangerTier} · 0/${nextGoal}`;
             applyEnv(true);
             hero.x = (WALK_LEFT + WALK_RIGHT) / 2;
