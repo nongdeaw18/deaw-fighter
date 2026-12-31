@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.24 Beta";
+const GAME_VER = "High School Fighter V.1.25 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1923,7 +1923,6 @@ function startArena(mode) {
     lightScale: 0.46,
     introRevealTimer: 1.65,
     stageTrans: null,
-    dayNightTimer: 45,
     keys: {},
     joyX: 0,
     joyY: 0,
@@ -2954,19 +2953,6 @@ function startArena(mode) {
       hero.defBuffTimer = Math.max(0, hero.defBuffTimer - dt);
       hero.blindTimer = Math.max(0, (hero.blindTimer || 0) - dt);
       battle.introRevealTimer = Math.max(0, (battle.introRevealTimer || 0) - dt);
-      // Dynamic Day / Night cycle every 45 seconds!
-      battle.dayNightTimer = (battle.dayNightTimer ?? 45) - dt;
-      if (battle.dayNightTimer <= 0 && !battle.stageTrans) {
-        battle.dayNightTimer = 45;
-        battle.isNight = !battle.isNight;
-        applyEnv(false);
-        showBanner(
-          battle.isNight
-            ? "🌙 เข้าสู่เวลากลางคืน! มอนสเตอร์เก่งขึ้น (+25% เลือด/โจมตี, +15% เร็ว)"
-            : "☀️ รุ่งเช้าแล้ว! ทัศนวิสัยกลับมาสว่างขึ้น",
-          battle.isNight
-        );
-      }
       hero.stateTimer = Math.max(0, hero.stateTimer - dt);
       hero.sp = Math.min(hero.maxSp, hero.sp + dt * (hero.spRegen || 3.8));
       if (hero.hpRegen > 0 && hero.hp > 0) hero.hp = Math.min(hero.maxHp, hero.hp + hero.hpRegen * dt);
@@ -3647,7 +3633,8 @@ function startArena(mode) {
             battle.lightScale = 0.42;
             battle.introRevealTimer = 1.55;
             if (battle.dangerTier % 10 !== 0) {
-              showBanner(`🗺️ เข้าสู่ฉากใหม่ (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"}) · LV.${battle.dangerTier}`, false);
+              const tod = battle.isNight ? "🌙 กลางคืน · มอนโหด+25%" : "☀️ กลางวัน";
+              showBanner(`🗺️ LV.${battle.dangerTier} (${battle.bgIsOutdoor ? "ภายนอก" : "ภายใน"} · ${tod})`, battle.isNight);
             }
           }
         }
