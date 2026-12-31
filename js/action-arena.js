@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.28 Beta";
+const GAME_VER = "High School Fighter V.1.29 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1346,19 +1346,17 @@ function renderPrepHub() {
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
         <div style="font-size:12px;font-weight:900;color:#fde68a;">2) เลือกครูผู้พิทักษ์ (Lv.${profile.guardianLevel || 1}/5)${isLocked && !swapReady ? " 🔒" : ""}</div>
-        <div style="display:flex;gap:8px;align-items:center;">
+        <div style="display:flex;gap:10px;align-items:center;">
           ${(profile.guardianLevel || 1) < 5
             ? `<button type="button" id="btn-guard-up-inline" class="aa-guard-ico-btn" title="ตีบวกสกิลครูผู้พิทักษ์ (ปลดล็อกเวฟ 10+)">
-                <img src="./assets/items/guardian-book-upgrade.png" alt="ตีบวกครู">
+                <img src="./assets/items/guardian-book-upgrade.png?v=2" alt="ตีบวกครู">
                 <span>ตีบวก</span>
               </button>`
             : `<span class="aa-tab-pill" style="padding:3px 9px;font-size:10.5px;color:#4ade80;">⭐ MAX Lv.5</span>`}
-          ${isLocked && !swapReady
-            ? `<button type="button" id="btn-guard-swap-inline" class="aa-guard-ico-btn" title="เปลี่ยนครูผู้พิทักษ์ (ปลดล็อกเวฟ 20+)">
-                <img src="./assets/items/guardian-scroll-swap.png" alt="เปลี่ยนครู">
-                <span>เปลี่ยนครู</span>
-              </button>`
-            : ""}
+          <button type="button" id="btn-guard-swap-inline" class="aa-guard-ico-btn" title="เปลี่ยนครูผู้พิทักษ์ (ปลดล็อกเวฟ 20+)">
+            <img src="./assets/items/guardian-scroll-swap.png?v=2" alt="เปลี่ยนครู">
+            <span>${swapReady ? "เลือกได้แล้ว" : "เปลี่ยนครู"}</span>
+          </button>
         </div>
       </div>
       <div class="aa-cards-4">
@@ -1667,6 +1665,10 @@ function renderPrepHub() {
     });
   });
   root.querySelector("#btn-guard-swap-inline")?.addEventListener("click", () => {
+    if (!profile.lockedHero || profile.guardianSwapReady) {
+      showToast("✨ ตอนนี้สามารถกดเลือกเปลี่ยนครูผู้พิทักษ์จากการ์ดด้านล่างได้เลยครับ!");
+      return;
+    }
     const bestW = getBestWaveEver();
     if (bestW < 20) {
       showToast(`🔒 ต้องเล่นถึงเวฟ 20 ขึ้นไปก่อนจึงจะเปลี่ยนครูผู้พิทักษ์ได้ (ตอนนี้สูงสุดเวฟ ${bestW})`);
