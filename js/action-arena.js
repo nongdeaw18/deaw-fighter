@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.14 Beta";
+const GAME_VER = "High School Fighter V.1.15 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -1991,9 +1991,18 @@ function startArena(mode) {
     const v = ENEMY_VARIANTS[variantKey] || ENEMY_VARIANTS.normal;
     const affix = variantKey === "elite" ? ELITE_AFFIXES[Math.floor(Math.random() * ELITE_AFFIXES.length)] : null;
     const displayName = affix ? `${v.label} · ${tpl.name} (${affix.name})` : v.label && tpl.role !== "boss" ? `${v.label} · ${tpl.name}` : tpl.name;
+    const isBossOrMini = tpl.role === "boss" || tpl.role === "miniboss";
+    const bossStatusPool = ["lifesteal", "stun", "poison", "chill", "burn", "reflect"];
+    const bossAffixes = [];
+    if (isBossOrMini) {
+      const cnt = tpl.role === "boss" ? 3 : 2;
+      const sh = [...bossStatusPool].sort(() => Math.random() - 0.5);
+      for (let k = 0; k < cnt; k++) bossAffixes.push(sh[k]);
+    }
     const e = {
       id: tpl.id + "_" + Math.random().toString(36).slice(2, 7),
       tpl,
+      bossAffixes,
       name: displayName,
       x: spawnX,
       y: spawnY,
@@ -2213,6 +2222,31 @@ function startArena(mode) {
       const rDmg = Math.max(2, Math.round(dmg * (refPct / 100)));
       markStatus("reflect", 1.8);
       hurtEnemy(attacker, rDmg, hero.defElement, hero.defLine, false, 0, 0);
+    }
+    // Apply Boss / Miniboss random combat status affixes (scaling with dangerTier!)
+    if (attacker?.bossAffixes?.length) {
+      const tier = battle.dangerTier || 1;
+      for (const ba of attacker.bossAffixes) {
+        if (ba === "lifesteal" && attacker.hp > 0) {
+          attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.round(dmg * (0.12 + tier * 0.02)));
+          markStatus("lifesteal", 1.6);
+        } else if (ba === "stun" && Math.random() < Math.min(0.45, 0.14 + tier * 0.03)) {
+          hero.stateTimer = Math.max(hero.stateTimer || 0, 0.55);
+          markStatus("stun", 1.4);
+          addPopup(hero.x, hero.y - 104, "💫 STUN", "#fde047", 14);
+        } else if (ba === "poison") {
+          hero.poisonTimer = 3.0;
+          hero.poisonDps = 3 + tier * 1.5;
+          markStatus("poison", 3.0);
+        } else if (ba === "burn") {
+          hero.burnTimer = 3.0;
+          hero.burnDps = 4 + tier * 1.8;
+          markStatus("burn", 3.0);
+        } else if (ba === "chill") {
+          hero.chillTimer = 2.2;
+          markStatus("chill", 2.2);
+        }
+      }
     }
     addPopup(hero.x, hero.y - 84, `-${dmg}`, "#fca5a5", 20);
     if (hero.hp <= 0) {
@@ -3062,6 +3096,32 @@ function startArena(mode) {
               dmg: e.atk, el: e.element, line: e.line, radius: 10,
               pierce: 1, hitIds: new Set(), color: "#fb7185", life: 2.2, owner: e,
             });
+          } else if (e.role === "boss" || e.role === "miniboss") {
+            // Randomly pick between charge slam, radial energy burst, or AoE circle!
+            const roll = Math.random();
+            e.atkCd = e.role === "boss" ? 2.25 : 2.65;
+            e.state = "skill"; e.stateTimer = 0.52;
+            if (roll < 0.34) {
+              // Charge dash toward hero
+              battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 320, t: 0.58, maxT: 0.58, dmg: e.atk * 1.25, el: e.element, line: e.line, owner: e });
+              battle.slashFx.push({ x: e.x + e.facing * 42, y: e.y - 36, r: 115, isEnemy: true, facing: e.facing, life: 0.32, maxLife: 0.32 });
+            } else if (roll < 0.68) {
+              // Radial energy burst projectiles
+              const pCount = e.role === "boss" ? 6 : 4;
+              for (let k = 0; k < pCount; k++) {
+                const a = (Math.PI * 2 * k) / pCount + e.animT;
+                battle.projectiles.push({
+                  from: "enemy", x: e.x, y: e.y - 44,
+                  vx: Math.cos(a) * 260, vy: Math.sin(a) * 225,
+                  dmg: e.atk * 0.78, el: e.element, line: e.line, radius: 12,
+                  pierce: 1, hitIds: new Set(), color: "#c084fc", life: 2.5, owner: e,
+                });
+              }
+              battle.slashFx.push({ x: e.x, y: e.y - 40, r: 120, isEnemy: true, facing: e.facing, life: 0.34, maxLife: 0.34 });
+            } else {
+              // Targeted AoE slam
+              battle.telegraphs.push({ type: "circle", x: hero.x, y: hero.y, r: e.role === "boss" ? 130 : 92, t: 0.72, maxT: 0.72, dmg: e.atk * 1.22, el: e.element, line: e.line, owner: e });
+            }
           } else if (e.archetype === "aoe") {
             e.atkCd = e.role === "boss" ? 2.4 : 2.8;
             e.state = "skill"; e.stateTimer = 0.55;
