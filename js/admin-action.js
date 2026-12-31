@@ -21,7 +21,13 @@ import {
 
 const root = document.querySelector("#app");
 const toastEl = document.querySelector("#toast");
+const ADMIN_PASS = "12345";
+const ADMIN_AUTH_KEY = "hsf_admin_unlocked_v1";
 let toastTimer = 0;
+
+function isAdminUnlocked() {
+  try { return sessionStorage.getItem(ADMIN_AUTH_KEY) === "1"; } catch { return false; }
+}
 
 function toast(msg) {
   if (!toastEl) return;
@@ -229,6 +235,7 @@ function render() {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <button id="btn-save-all" style="padding:9px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;font-weight:900;cursor:pointer;">💾 บันทึกและอัปเดตเกมออนไลน์</button>
+          <button id="btn-admin-logout" style="padding:9px 12px;border-radius:10px;border:1px solid #ef4444;background:#7f1d1d;color:#fecaca;font-size:12.5px;font-weight:800;cursor:pointer;">🔒 ล็อกแอดมิน</button>
           <a href="./action.html" style="padding:9px 14px;border-radius:10px;background:#1e293b;border:1px solid #475569;color:#e2e8f0;text-decoration:none;font-size:13px;font-weight:800;">← กลับหน้าเกม</a>
         </div>
       </header>
@@ -292,6 +299,10 @@ function render() {
       }
     };
   });
+  root.querySelector("#btn-admin-logout")?.addEventListener("click", () => {
+    try { sessionStorage.removeItem(ADMIN_AUTH_KEY); } catch {}
+    renderAdminLogin();
+  });
   root.querySelector("#btn-save-all").onclick = async () => {
     try {
       await saveAdminConfig(cfg);
@@ -323,7 +334,35 @@ function render() {
   });
 }
 
-(async () => {
+function renderAdminLogin() {
+  root.innerHTML = `
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at center,#1e293b 0%,#090d16 100%);padding:18px;font-family:'Segoe UI',Tahoma,sans-serif;">
+      <form id="admin-login-form" style="width:min(92vw,380px);background:#111827;border:1.5px solid rgba(250,204,21,0.55);border-radius:16px;padding:24px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 16px 44px rgba(0,0,0,0.75);text-align:center;">
+        <img src="./assets/branding/game-logo-highschool.jpg" alt="" style="width:68px;height:68px;border-radius:14px;object-fit:cover;margin:0 auto;border:2px solid #fde047;">
+        <h2 style="margin:0;color:#fde047;font-size:19px;">🔐 เข้าสู่ระบบแอดมิน</h2>
+        <div style="font-size:12.5px;color:#94a3b8;">High School Fighter — Admin Dashboard</div>
+        <input id="admin-pass-input" type="password" inputmode="numeric" autocomplete="off" placeholder="กรอกรหัสผ่านผู้ดูแล" style="padding:11px 14px;border-radius:10px;border:1.5px solid #475569;background:#020617;color:#fff;font-size:15px;text-align:center;letter-spacing:2px;">
+        <button type="submit" style="padding:11px;border-radius:10px;border:none;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;font-weight:900;font-size:14.5px;cursor:pointer;">🔓 เข้าสู่ Dashboard</button>
+        <a href="./action.html" style="color:#94a3b8;font-size:12.5px;text-decoration:none;margin-top:2px;">← กลับหน้าเกม</a>
+      </form>
+    </div>
+  `;
+  const inp = root.querySelector("#admin-pass-input");
+  inp?.focus();
+  root.querySelector("#admin-login-form").onsubmit = async (ev) => {
+    ev.preventDefault();
+    if ((inp?.value || "").trim() !== ADMIN_PASS) {
+      toast("❌ รหัสผ่านไม่ถูกต้อง!");
+      if (inp) { inp.value = ""; inp.focus(); }
+      return;
+    }
+    try { sessionStorage.setItem(ADMIN_AUTH_KEY, "1"); } catch {}
+    toast("✅ เข้าสู่ระบบแอดมินสำเร็จ");
+    await bootDashboard();
+  };
+}
+
+async function bootDashboard() {
   const loaded = await fetchAdminConfig();
   cfg = {
     heroes: loaded.heroes || {},
@@ -334,4 +373,7 @@ function render() {
   };
   await refreshOnlineData();
   render();
-})();
+}
+
+if (isAdminUnlocked()) bootDashboard();
+else renderAdminLogin();
