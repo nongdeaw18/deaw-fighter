@@ -386,6 +386,8 @@ export const ITEM_CATALOG = [
   { id: "milk", name: "นมโรงเรียน", desc: "ฟื้น HP +40%", healPct: 0.4, price: 60, img: "./assets/items/school-milk.png" },
   { id: "energy", name: "เครื่องดื่มชูกำลัง", desc: "ฟื้น SP +60 & ATK ชั่วคราว", spRestore: 60, atkBuffSec: 8, price: 85, img: "./assets/items/energy-drink.png" },
   { id: "icepop", name: "ไอติมแท่ง", desc: "ฟื้น HP +25% & ล้างคูลดาวน์ Dash", healPct: 0.25, resetDash: true, price: 50, img: "./assets/items/ice-pop.png" },
+  { id: "book_guardian_up", cat: "guardian", name: "หนังสือเพิ่มสกิลครู", desc: "เพิ่มเลเวลสกิลครูผู้พิทักษ์ +1 (แรงขึ้น & CD ลดลง)", guardianUp: true, price: 250, img: "./assets/items/school-book.png" },
+  { id: "book_guardian_swap", cat: "guardian", name: "หนังสือเปลี่ยนผู้พิทักษ์", desc: "ปลดล็อกสิทธิ์เปลี่ยนครูผู้พิทักษ์ใหม่ได้ 1 ครั้ง", guardianSwap: true, price: 350, img: "./assets/items/gear/book.webp" },
 ];
 
 /**
@@ -404,7 +406,7 @@ export const ENEMY_ROSTER = [
   { id: "mob_vest", name: "เสื้อกั๊กม่วง", sheet: "./assets/monsters/sheets-8x10/mob-purple-vest.png", bgType: "white", line: "normal", element: "dark", archetype: "aoe", hp: 92, atk: 15, def: 3, speed: 108, range: 165, scale: 1.04, role: "mob" },
 
   // === 1 OLD MAIN BOSS ===
-  { id: "boss_demon", name: "จอมมารครูใหญ่", sheet: "./assets/bosses/sheets-8x10/demon-lord.png", bgType: "white", line: "magic", element: "dark", archetype: "aoe", hp: 680, atk: 28, def: 6, speed: 118, range: 230, scale: 1.48, role: "boss" },
+  { id: "boss_demon", name: "จอมารครูเดียว", sheet: "./assets/bosses/sheets-8x10/demon-lord.png", bgType: "white", line: "magic", element: "dark", archetype: "aoe", hp: 780, atk: 30, def: 6, speed: 120, range: 240, scale: 1.78, role: "boss" },
 
   // === 9 NEW 8x10 SHEETS ===
   { id: "new_chainsaw", name: "ช่างเลื่อยฟ้า Jetpack", sheet: "./assets/monsters/new-8x10/chainsaw-jet.png", bgType: "white", line: "cyber", element: "wind", archetype: "charger", hp: 115, atk: 19, def: 3, speed: 148, range: 240, scale: 1.06, role: "mob" },

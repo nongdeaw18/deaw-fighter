@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.05 Beta";
+const GAME_VER = "High School Fighter V.1.06 Beta";
 const getWaveGoal = (tier) => 90 + (Math.max(1, tier) - 1) * 30;
 
 const ARENA_W = 1280;
@@ -293,6 +293,7 @@ function computeHeroStats() {
   let lifesteal = 0;
   let expMult = 1.0;
   let atkPct = 0;
+  const affixes = { stun: 0, stealth: 0, poison: 0, chill: 0, burn: 0, critBurst: 0, reflect: 0, pierce: 0 };
 
   for (const inst of [wInst, aInst, bInst]) {
     for (const af of inst?.affixes || []) {
@@ -304,6 +305,7 @@ function computeHeroStats() {
       if (af.id === "spRegen") spRegen += af.val;
       if (af.id === "speed") speed += af.val;
       if (af.id === "expPct") expMult += af.val / 100;
+      if (Object.hasOwn(affixes, af.id)) affixes[af.id] += af.val;
     }
   }
   atk = Math.round(atk * (1 + atkPct));
@@ -328,6 +330,7 @@ function computeHeroStats() {
     spRegen,
     lifesteal: Math.min(0.35, lifesteal),
     expMult,
+    affixes,
     atkLine: w?.line || "normal",
     defLine: a?.line || "normal",
     atkElement: profile.weaponStone || "",
@@ -1183,8 +1186,9 @@ function renderPrepHub() {
   let bodyHtml = "";
   if (prepTab === "hero") {
     const isLocked = Boolean(profile.lockedHero);
+    const swapReady = Boolean(profile.guardianSwapReady);
     bodyHtml = `
-      ${isLocked ? `<div style="padding:7px 12px;margin-bottom:8px;border-radius:10px;background:rgba(120,53,15,0.55);border:1.5px solid #f59e0b;color:#fde68a;font-size:11.5px;font-weight:900;text-align:center;">🔒 ล็อกแล้ว — เลือกฮีโร่และครูผู้พิทักษ์ได้ครั้งเดียวตอนเริ่มเกม (แต่งตัว/ตีบวก/เปลี่ยนหินธาตุได้ตลอด!)</div>` : ""}
+      ${isLocked ? `<div style="padding:7px 12px;margin-bottom:8px;border-radius:10px;background:rgba(120,53,15,0.55);border:1.5px solid #f59e0b;color:#fde68a;font-size:11.5px;font-weight:900;text-align:center;">🔒 ล็อกฮีโร่แล้ว — ${swapReady ? "📖 มีสิทธิ์เปลี่ยนครูผู้พิทักษ์ 1 ครั้ง! เลือกครูที่ต้องการได้เลย" : `ครูผู้พิทักษ์ Lv.${profile.guardianLevel || 1} (ซื้อหนังสือเปลี่ยน/เพิ่มสกิลได้ที่สหกรณ์)`}</div>` : ""}
       <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:5px;">1) เลือกฮีโร่ (1 ตัว — ธาตุเลือกจากหินในสหกรณ์)${isLocked ? " 🔒" : ""}</div>
       <div class="aa-cards-4" style="margin-bottom:10px;">
         ${HERO_CLASSES.map((c) => `
@@ -1329,8 +1333,24 @@ function renderPrepHub() {
           <button type="button" class="aa-act-btn ${owned ? "" : "green"}" data-buy-gear="${g.id}" ${owned || profile.coins < g.price ? "disabled" : ""}>${owned ? "มีแล้ว" : `ซื้อ ${g.price}💰`}</button>
         </div>`;
       }).join("");
+    } else if (shopSub === "guardian") {
+      const gLv = profile.guardianLevel || 1;
+      shopRows = ITEM_CATALOG.filter((it) => it.cat === "guardian").map((it) => {
+        const disabled = (it.guardianUp && gLv >= 10) || (it.guardianSwap && profile.guardianSwapReady) || profile.coins < it.price;
+        const btnTxt = it.guardianUp && gLv >= 10 ? "MAX Lv.10"
+          : it.guardianSwap && profile.guardianSwapReady ? "พร้อมใช้"
+          : `ซื้อ ${it.price}💰`;
+        return `<div class="aa-gear-row">
+          <img src="${esc(it.img)}" alt="">
+          <div>
+            <div style="font-size:12px;font-weight:900;color:#fde68a;">${esc(it.name)} ${it.guardianUp ? `<span style="color:#4ade80;">Lv.${gLv}/10</span>` : ""}</div>
+            <div style="font-size:10px;color:#cbd5e1;">${esc(it.desc)}</div>
+          </div>
+          <button type="button" class="aa-act-btn purple" data-buy-book="${it.id}" ${disabled ? "disabled" : ""}>${btnTxt}</button>
+        </div>`;
+      }).join("");
     } else {
-      shopRows = ITEM_CATALOG.map((it) => {
+      shopRows = ITEM_CATALOG.filter((it) => it.cat !== "guardian").map((it) => {
         const qty = profile.items[it.id] || 0;
         const isQ = profile.quickItem === it.id;
         return `<div class="aa-gear-row ${isQ ? "equipped" : ""}">
@@ -1349,7 +1369,7 @@ function renderPrepHub() {
 
     bodyHtml = `
       <div class="aa-subtabs">
-        ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["items", "🧪 ยา/ไอเทม"]].map(([k, lbl]) => `
+        ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["guardian", "📚 ครูผู้พิทักษ์"], ["items", "🧪 ยา/ไอเทม"]].map(([k, lbl]) => `
           <button type="button" class="aa-subtab ${shopSub === k ? "active" : ""}" data-ssub="${k}">${lbl}</button>
         `).join("")}
       </div>
@@ -1455,8 +1475,17 @@ function renderPrepHub() {
   });
   root.querySelectorAll("[data-pick-guard]").forEach((b) => {
     b.onclick = () => {
-      if (profile.lockedHero) { showToast("🔒 ล็อกแล้ว — เปลี่ยนครูผู้พิทักษ์ไม่ได้"); return; }
-      profile.guardianId = b.dataset.pickGuard; saveProfile(); renderPrepHub();
+      if (profile.lockedHero && !profile.guardianSwapReady) {
+        showToast("🔒 ต้องใช้หนังสือเปลี่ยนผู้พิทักษ์จากสหกรณ์ก่อน");
+        return;
+      }
+      profile.guardianId = b.dataset.pickGuard;
+      if (profile.guardianSwapReady) {
+        profile.guardianSwapReady = false;
+        showToast("📖 เปลี่ยนครูผู้พิทักษ์เรียบร้อย!");
+      }
+      saveProfile();
+      renderPrepHub();
     };
   });
   root.querySelectorAll("[data-wstone]").forEach((b) => {
@@ -1543,6 +1572,27 @@ function renderPrepHub() {
       renderPrepHub();
     };
   });
+  root.querySelectorAll("[data-buy-book]").forEach((b) => {
+    b.onclick = () => {
+      const it = ITEM_CATALOG.find((x) => x.id === b.dataset.buyBook);
+      if (!it || profile.coins < it.price) return;
+      if (it.guardianUp) {
+        if ((profile.guardianLevel || 1) >= 10) return;
+        profile.coins -= it.price;
+        profile.guardianLevel = (profile.guardianLevel || 1) + 1;
+        saveProfile();
+        showToast(`📚 เพิ่มสกิลครูเป็น Lv.${profile.guardianLevel}! (แรงขึ้น +${(profile.guardianLevel - 1) * 15}%)`);
+        renderPrepHub();
+      } else if (it.guardianSwap) {
+        if (profile.guardianSwapReady) return;
+        profile.coins -= it.price;
+        profile.guardianSwapReady = true;
+        saveProfile();
+        showToast("📖 เปิดสิทธิ์เปลี่ยนครูผู้พิทักษ์แล้ว! ไปเลือกที่แท็บ ฮีโร่ & ผู้พิทักษ์");
+        renderPrepHub();
+      }
+    };
+  });
   root.querySelectorAll("[data-buy-item]").forEach((b) => {
     b.onclick = () => {
       const it = ITEM_CATALOG.find((x) => x.id === b.dataset.buyItem);
@@ -1618,6 +1668,7 @@ function startArena(mode) {
         </div>
 
         <!-- Non-blocking Wave Banner -->
+        <div class="aa-boss-flash" id="aa-boss-flash"></div>
         <div class="aa-wave-banner" id="aa-wave-banner">WAVE 1</div>
 
         <!-- Virtual Joystick Left (Real joy.webp + thumb.webp) -->
@@ -1873,6 +1924,13 @@ function startArena(mode) {
     el.classList.add("show");
     battle.bannerTimer = 1.65;
   };
+  const triggerBossAlert = () => {
+    const fl = root?.querySelector("#aa-boss-flash");
+    if (!fl) return;
+    fl.classList.remove("active");
+    void fl.offsetWidth;
+    fl.classList.add("active");
+  };
 
   const applyEnv = (changeStage = false) => {
     if (changeStage) {
@@ -1993,6 +2051,7 @@ function startArena(mode) {
       const bosses = ENEMY_ROSTER.filter((e) => e.role === "boss");
       const pickBoss = bosses[(bLvl - 1) % bosses.length];
       spawnEnemy(pickBoss, 1 + (bLvl - 1) * 0.45, 1 + (bLvl - 1) * 0.25, hero.x + 420, hero.y, "boss");
+      triggerBossAlert();
       const escPool = ENEMY_ROSTER.filter((e) => e.role === "mob");
       for (let i = 0; i < 2; i++) {
         spawnEnemy(escPool[Math.floor(Math.random() * escPool.length)], 1 + (bLvl - 1) * 0.25, 1 + (bLvl - 1) * 0.15, hero.x + 340 + i * 70, hero.y - 110 + i * 220);
@@ -2072,11 +2131,31 @@ function startArena(mode) {
 
   const hurtEnemy = (e, rawDmg, srcEl, srcLine, isCrit = false, knockX = 0, knockY = 0) => {
     if (!e || e.hp <= 0) return;
+    const af = hStats.affixes || {};
     const mu = computeMatchup(srcEl, srcLine, e.element, e.line);
-    const dmg = Math.max(4, Math.round((rawDmg * mu.mult - e.def) * (isCrit ? 1.55 : 1)));
+    const effDef = Math.max(0, e.def * (1 - Math.min(0.8, (af.pierce || 0) / 100)));
+    const critMult = isCrit ? (1.55 + (af.critBurst || 0) / 100) : 1;
+    const dmg = Math.max(4, Math.round((rawDmg * mu.mult - effDef) * critMult));
     e.hp -= dmg;
     if (hero.lifesteal > 0 && hero.hp > 0) {
       hero.hp = Math.min(hero.maxHp, hero.hp + Math.max(1, Math.round(dmg * hero.lifesteal)));
+    }
+    // Apply real weapon/gear special affixes!
+    if (af.stun > 0 && e.role !== "boss" && Math.random() * 100 < af.stun) {
+      e.stunTimer = Math.max(e.stunTimer || 0, 1.1);
+      addPopup(e.x, e.y - 98 * e.scale, "💫 STUN", "#fde047", 13);
+    }
+    if (af.chill > 0) {
+      e.chillTimer = 2.5;
+      e.chillMult = Math.max(0.45, 1 - af.chill / 100);
+    }
+    if (af.poison > 0) {
+      e.poisonTimer = 3.0;
+      e.poisonDps = Math.max(e.poisonDps || 0, af.poison);
+    }
+    if (af.burn > 0) {
+      e.burnTimer = 3.0;
+      e.burnDps = Math.max(e.burnDps || 0, af.burn);
     }
     e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + knockX));
     e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + knockY));
@@ -2095,7 +2174,7 @@ function startArena(mode) {
     }
   };
 
-  const hurtHero = (rawDmg, srcEl, srcLine, kbX = 0) => {
+  const hurtHero = (rawDmg, srcEl, srcLine, kbX = 0, attacker = null) => {
     if (hero.invuln > 0 || hero.dashTime > 0 || hero.hp <= 0) return;
     const mu = computeMatchup(srcEl, srcLine, hero.defElement, hero.defLine);
     const defBonus = hero.defBuffTimer > 0 ? 10 : 0;
@@ -2105,7 +2184,12 @@ function startArena(mode) {
     hero.state = "hurt";
     hero.stateTimer = 0.24;
     hero.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x + kbX));
-    battle.shake = 6;
+    battle.shake = attacker?.role === "boss" ? 16 : attacker?.role === "miniboss" ? 11 : 6;
+    const refPct = hStats.affixes?.reflect || 0;
+    if (refPct > 0 && attacker && attacker.hp > 0) {
+      const rDmg = Math.max(2, Math.round(dmg * (refPct / 100)));
+      hurtEnemy(attacker, rDmg, hero.defElement, hero.defLine, false, 0, 0);
+    }
     addPopup(hero.x, hero.y - 84, `-${dmg}`, "#fca5a5", 20);
     if (hero.hp <= 0) {
       hero.state = "dead";
@@ -2265,7 +2349,8 @@ function startArena(mode) {
     if (!battle?.running || hero.standCd > 0 || hero.hp <= 0) return;
     if (hero.sp < guardian.spCost) { showToast(`SP ไม่พอ (ต้องใช้ ${guardian.spCost})`); return; }
     hero.sp -= guardian.spCost;
-    hero.standCd = 8.0;
+    const gLv = profile.guardianLevel || 1;
+    hero.standCd = Math.max(4.0, 8.0 - (gLv - 1) * 0.5);
     hero.state = "skill";
     hero.stateTimer = 0.45;
     battle.guardianFx = { x: hero.x - hero.facing * 52, y: hero.y, life: 1.15, maxLife: 1.15, r: guardian.radius, color: guardian.color, powerStrip: battle.guardianPowerStrip || null };
@@ -2275,14 +2360,14 @@ function startArena(mode) {
       hero.hp = Math.min(hero.maxHp, hero.hp + h);
       addPopup(hero.x, hero.y - 96, `+${h} HP`, "#4ade80", 18);
     }
-    const gDmg = guardian.power + hero.atk * 1.3;
+    const gDmg = (guardian.power + hero.atk * 1.3) * (1 + (gLv - 1) * 0.15);
     for (const e of battle.enemies) {
       if (e.hp <= 0) continue;
       if (Math.hypot(e.x - hero.x, e.y - hero.y) <= guardian.radius) {
         hurtEnemy(e, gDmg, hero.atkElement, hero.atkLine, true, (e.x >= hero.x ? 1 : -1) * 32, 0);
       }
     }
-    showBanner(`🛡️ ${guardian.name}: ${guardian.skill}!`, false);
+    showBanner(`🛡️ ${guardian.name} Lv.${gLv}: ${guardian.skill}!`, false);
   };
 
   const triggerPet = () => {
@@ -2805,6 +2890,37 @@ function startArena(mode) {
         e.stateTimer = Math.max(0, e.stateTimer - dt);
         e.atkCd = Math.max(0, e.atkCd - dt);
 
+        // Status DoTs (poison / burn) & crowd control (chill / stun)
+        if (e.poisonTimer > 0) {
+          e.poisonTimer -= dt;
+          e.poisonTick = (e.poisonTick || 0) + dt;
+          if (e.poisonTick >= 1.0) {
+            e.poisonTick = 0;
+            const pd = Math.max(2, Math.round(e.poisonDps || 4));
+            e.hp = Math.max(0, e.hp - pd);
+            addPopup(e.x, e.y - 68 * e.scale, `☠️ -${pd}`, "#86efac", 13);
+            if (e.hp <= 0) { e.state = "dead"; e.deadTimer = 0.9; onEnemyKill(e); continue; }
+          }
+        }
+        if (e.burnTimer > 0) {
+          e.burnTimer -= dt;
+          e.burnTick = (e.burnTick || 0) + dt;
+          if (e.burnTick >= 1.0) {
+            e.burnTick = 0;
+            const bd = Math.max(2, Math.round(e.burnDps || 5));
+            e.hp = Math.max(0, e.hp - bd);
+            addPopup(e.x, e.y - 68 * e.scale, `🔥 -${bd}`, "#fdba74", 13);
+            if (e.hp <= 0) { e.state = "dead"; e.deadTimer = 0.9; onEnemyKill(e); continue; }
+          }
+        }
+        if (e.chillTimer > 0) e.chillTimer -= dt;
+        if (e.stunTimer > 0) {
+          e.stunTimer -= dt;
+          e.state = "hurt";
+          continue;
+        }
+        const effSpeed = e.speed * (e.chillTimer > 0 ? (e.chillMult || 0.72) : 1.0);
+
         if (e.chargeTime > 0) {
           e.chargeTime -= dt;
           e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + e.chargeVx * dt));
@@ -2836,24 +2952,24 @@ function startArena(mode) {
 
         if (e.archetype === "ranged" && d < 165) {
           // Kite backward to maintain safe shooting distance!
-          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x - (dx / d) * e.speed * 0.9 * dt));
-          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y - (dy / d) * e.speed * 0.72 * dt));
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x - (dx / d) * effSpeed * 0.9 * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y - (dy / d) * effSpeed * 0.72 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
         } else if (e.archetype === "aoe" && d < 210 && e.atkCd > 0.4) {
           // Strafe / orbit outside while preparing AoE!
-          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (-dy / d) * e.speed * 0.65 * dt));
-          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (dx / d) * e.speed * 0.52 * dt));
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + (-dy / d) * effSpeed * 0.65 * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + (dx / d) * effSpeed * 0.52 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
         } else if (d > e.range) {
           const flank = e.archetype === "melee" ? Math.sin(e.animT * 1.4 + i) * 0.22 : 0;
-          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + ((dx / d) - (dy / d) * flank) * e.speed * dt));
-          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + ((dy / d) + (dx / d) * flank) * e.speed * 0.78 * dt));
+          e.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, e.x + ((dx / d) - (dy / d) * flank) * effSpeed * dt));
+          e.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, e.y + ((dy / d) + (dx / d) * flank) * effSpeed * 0.78 * dt));
           if (e.stateTimer <= 0) e.state = "walk";
         } else if (e.atkCd <= 0) {
           if (e.archetype === "melee") {
             e.atkCd = 1.25;
             e.state = "attack"; e.stateTimer = 0.3;
-            if (hero.z < 30 && d <= e.range + 24) hurtHero(e.atk, e.element, e.line, e.facing * 20);
+            if (hero.z < 30 && d <= e.range + 24) hurtHero(e.atk, e.element, e.line, e.facing * 20, e);
           } else if (e.archetype === "ranged") {
             e.atkCd = 1.9;
             e.state = "attack"; e.stateTimer = 0.3;
@@ -2865,13 +2981,29 @@ function startArena(mode) {
               pierce: 1, hitIds: new Set(), color: "#fb7185", life: 2.2, owner: e,
             });
           } else if (e.archetype === "aoe") {
-            e.atkCd = 2.8;
+            e.atkCd = e.role === "boss" ? 2.4 : 2.8;
             e.state = "skill"; e.stateTimer = 0.55;
-            battle.telegraphs.push({ type: "circle", x: hero.x, y: hero.y, r: e.role === "boss" ? 115 : 85, t: 0.78, maxT: 0.78, dmg: e.atk * 1.2, el: e.element, line: e.line, owner: e });
+            battle.telegraphs.push({ type: "circle", x: hero.x, y: hero.y, r: e.role === "boss" ? 130 : 85, t: 0.78, maxT: 0.78, dmg: e.atk * 1.2, el: e.element, line: e.line, owner: e });
+            if (e.role === "boss") {
+              // Extra radial projectile burst FX for epic boss fights!
+              for (let k = 0; k < 6; k++) {
+                const a = (Math.PI * 2 * k) / 6 + e.animT;
+                battle.projectiles.push({
+                  from: "enemy", x: e.x, y: e.y - 44,
+                  vx: Math.cos(a) * 250, vy: Math.sin(a) * 220,
+                  dmg: e.atk * 0.75, el: e.element, line: e.line, radius: 12,
+                  pierce: 1, hitIds: new Set(), color: "#c084fc", life: 2.4, owner: e,
+                });
+              }
+              battle.slashFx.push({ x: e.x, y: e.y - 40, r: 120, isEnemy: true, facing: e.facing, life: 0.34, maxLife: 0.34 });
+            }
           } else if (e.archetype === "charger") {
-            e.atkCd = 2.9;
+            e.atkCd = e.role === "boss" ? 2.5 : 2.9;
             e.state = "skill"; e.stateTimer = 0.45;
             battle.telegraphs.push({ type: "line", x: e.x, y: e.y, dx: dx / d, dy: dy / d, len: 290, t: 0.65, maxT: 0.65, dmg: e.atk * 1.2, el: e.element, line: e.line, owner: e });
+            if (e.role === "boss") {
+              battle.slashFx.push({ x: e.x + e.facing * 40, y: e.y - 36, r: 110, isEnemy: true, facing: e.facing, life: 0.32, maxLife: 0.32 });
+            }
           }
         } else if (e.stateTimer <= 0) {
           e.state = "idle";
@@ -2886,7 +3018,7 @@ function startArena(mode) {
           if (tg.type === "circle") {
             battle.slashFx.push({ x: tg.x, y: tg.y, r: tg.r, isEnemy: true, facing: 1, life: 0.28, maxLife: 0.28 });
             if (hero.z < 36 && Math.hypot(hero.x - tg.x, hero.y - tg.y) <= tg.r) {
-              hurtHero(tg.dmg, tg.el, tg.line, 0);
+              hurtHero(tg.dmg, tg.el, tg.line, 0, tg.owner);
             }
           } else if (tg.type === "line" && tg.owner && tg.owner.hp > 0) {
             tg.owner.chargeVx = tg.dx * 540;
@@ -2916,7 +3048,7 @@ function startArena(mode) {
           }
         } else {
           if (hero.z < 36 && Math.hypot(hero.x - pr.x, (hero.y - 36) - pr.y) <= pr.radius + 24) {
-            hurtHero(pr.dmg, pr.el, pr.line, Math.sign(pr.vx) * 14);
+            hurtHero(pr.dmg, pr.el, pr.line, Math.sign(pr.vx) * 14, pr.owner);
             battle.projectiles.splice(i, 1);
           }
         }
@@ -3002,6 +3134,7 @@ function startArena(mode) {
             const bHp = (1 + battle.dangerTier * 0.16) * (mode === "coop" ? 1.25 : 1.0);
             const bx = Math.max(WALK_LEFT + 40, Math.min(WALK_RIGHT - 40, hero.x + (hero.facing >= 0 ? 480 : -480)));
             spawnEnemy(bTpl, bHp, 1 + battle.dangerTier * 0.09, bx, hero.y, "boss");
+            triggerBossAlert();
             showBanner(`👑 ${bTpl.name} บุกเข้ามาแล้ว!`, true);
           }
         }
