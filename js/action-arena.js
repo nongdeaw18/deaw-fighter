@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.39 Beta";
+const GAME_VER = "High School Fighter V.1.40 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -1440,23 +1440,47 @@ function renderPrepHub() {
     </div>`;
   } else if (prepTab === "gear") {
     unreadDrop = false;
-    const ownedList = (profile.gearBag || [])
+    const rawOwned = (profile.gearBag || [])
       .map((inst) => ({ inst, g: getGearById(inst.id) }))
       .filter(({ g }) => g && (gearSub === "all" || g.slot === gearSub))
-      .filter(({ g }) => g.slot !== "weapon" || !g.cls || g.cls === profile.heroClass)
-      .sort((a, b) => (b.g.tier - a.g.tier) || (b.inst.lv - a.inst.lv) || a.g.line.localeCompare(b.g.line));
+      .filter(({ g }) => g.slot !== "weapon" || !g.cls || g.cls === profile.heroClass);
 
-    let selEntry = ownedList.find(({ inst }) => inst.uid === selectedBagUid) || ownedList[0] || null;
-    if (selEntry) {
-      selectedBagUid = selEntry.inst.uid;
-      if (profile.equipped[selEntry.g.slot] !== selEntry.inst.uid) {
-        previewSt = computeHeroStats({ slot: selEntry.g.slot, inst: selEntry.inst });
+    // Group duplicates by gear ID so bag shows 1 stacked tile with ×N count instead of many repeated rows!
+    const stackMap = new Map();
+    for (const entry of rawOwned) {
+      let stObj = stackMap.get(entry.g.id);
+      if (!stObj) {
+        stObj = { id: entry.g.id, g: entry.g, items: [] };
+        stackMap.set(entry.g.id, stObj);
+      }
+      stObj.items.push(entry.inst);
+    }
+    const stackedList = [...stackMap.values()].map((stObj) => {
+      const eqUid = profile.equipped[stObj.g.slot];
+      stObj.items.sort((a, b) => {
+        const aEq = a.uid === eqUid ? 1 : 0;
+        const bEq = b.uid === eqUid ? 1 : 0;
+        if (bEq !== aEq) return bEq - aEq;
+        return (b.lv || 0) - (a.lv || 0) || (b.affixes?.length || 0) - (a.affixes?.length || 0);
+      });
+      stObj.primary = stObj.items[0];
+      stObj.count = stObj.items.length;
+      stObj.sellable = stObj.items.filter((x) => x.uid !== eqUid);
+      return stObj;
+    }).sort((a, b) => (b.g.tier - a.g.tier) || ((b.primary.lv || 0) - (a.primary.lv || 0)) || a.g.line.localeCompare(b.g.line));
+
+    let selStack = stackedList.find((s) => s.items.some((x) => x.uid === selectedBagUid) || s.id === selectedBagUid) || stackedList[0] || null;
+    if (selStack) {
+      selectedBagUid = selStack.primary.uid;
+      if (profile.equipped[selStack.g.slot] !== selStack.primary.uid) {
+        previewSt = computeHeroStats({ slot: selStack.g.slot, inst: selStack.primary });
       }
     }
 
     let detailHtml = "";
-    if (selEntry) {
-      const { inst, g } = selEntry;
+    if (selStack) {
+      const inst = selStack.primary;
+      const g = selStack.g;
       const lv = inst.lv || 0;
       const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
       const ln = LINES[g.line] || LINES.normal;
@@ -1464,7 +1488,8 @@ function renderPrepHub() {
       const isEq = profile.equipped[g.slot] === inst.uid;
       const cost = getUpgradeCost(g, lv);
       const rate = UPGRADE_RATES[lv] ?? 0;
-      const sellVal = getSalvageValue(g, lv);
+      const sellCount = selStack.sellable.length;
+      const sellValOne = sellCount > 0 ? getSalvageValue(g, selStack.sellable[sellCount - 1].lv || 0) : 0;
       const affixTxt = (inst.affixes || []).map(formatAffix).filter(Boolean).join(" · ");
       const statTxt = [
         g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : "",
@@ -1482,6 +1507,7 @@ function renderPrepHub() {
           <div style="min-width:0;">
             <div style="font-size:12px;font-weight:900;color:${tc.text};">
               ${esc(g.name)} ${lv > 0 ? `<span style="color:#fde047;">+${lv}</span>` : ""}
+              ${selStack.count > 1 ? `<span style="color:#7dd3fc;">×${selStack.count}</span>` : ""}
               <span class="aa-rarity-tag" style="color:${tc.text};background:${tc.bg};border-color:${tc.border};">${tc.name}</span>
               ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
               ${g.isSpirit ? `<span style="font-size:9.5px;color:#facc15;">🐾เพื่อนผู้พิทักษ์</span>` : ""}
@@ -1495,7 +1521,7 @@ function renderPrepHub() {
               ${profile.tickets > 0 ? `<button type="button" class="aa-act-btn purple" data-up-uid="${inst.uid}" data-use-ticket="1" title="ใช้ตั๋วตีบวกฟรี 1 ใบ">🎟️ (${rate}%)</button>` : ""}
             ` : ""}
             <button type="button" class="aa-act-btn ${isEq ? "" : "green"}" data-eq-uid="${inst.uid}" ${isEq ? "disabled" : ""}>${isEq ? "ใส่อยู่" : "สวมใส่"}</button>
-            ${!isEq ? `<button type="button" class="aa-act-btn purple" data-sell-uid="${inst.uid}" title="ขายย่อยเป็นเหรียญ">ขาย ${sellVal}💰</button>` : ""}
+            ${sellCount > 0 ? `<button type="button" class="aa-act-btn purple" data-sell-id="${g.id}" title="ขายย่อยเป็นเหรียญ">${sellCount > 1 ? `ขาย (${sellCount} ชิ้น)` : `ขาย ${sellValOne}💰`}</button>` : ""}
           </div>
         </div>`;
     }
@@ -1530,16 +1556,19 @@ function renderPrepHub() {
         ${detailHtml}
       </div>
       <div class="aa-prep-scroll">
-        ${ownedList.length ? `<div class="aa-item-grid">${ownedList.map(({ inst, g }) => {
+        ${stackedList.length ? `<div class="aa-item-grid">${stackedList.map((stObj) => {
+          const inst = stObj.primary;
+          const g = stObj.g;
           const lv = inst.lv || 0;
           const tc = TIER_COLORS[g.tier] || TIER_COLORS[1];
           const elObj = g.element ? ELEMENTS[g.element] : null;
           const isEq = profile.equipped[g.slot] === inst.uid;
-          const isSel = selEntry?.inst.uid === inst.uid;
+          const isSel = selStack?.id === stObj.id;
           const shortStat = g.atk ? `ATK+${Math.round(g.atk * getUpgradeMult(lv))}` : g.hp ? `HP+${Math.round(g.hp * getUpgradeMult(lv))}` : g.speed ? `SPD+${Math.round(g.speed * getUpgradeMult(lv))}` : g.power ? `PWR+${Math.round(g.power * getUpgradeMult(lv))}` : `T${g.tier}`;
           return `<button type="button" class="aa-item-tile ${isSel ? "selected" : ""} ${isEq ? "equipped" : ""}" style="border-color:${isSel ? "#fde047" : isEq ? "#4ade80" : tc.border};" data-sel-bag="${inst.uid}" title="${esc(g.name)}">
             ${elObj ? `<span class="aa-tile-tl">${elObj.icon}</span>` : ""}
             ${isEq ? `<span class="aa-tile-tr eq">${lv > 0 ? `+${lv}` : "ใส่"}</span>` : lv > 0 ? `<span class="aa-tile-tr">+${lv}</span>` : ""}
+            ${stObj.count > 1 ? `<span class="aa-tile-qty">×${stObj.count}</span>` : ""}
             <img src="${esc(g.img)}" alt="">
             <div class="aa-item-tile-name" style="color:${tc.text};">${esc(g.name)}</div>
             <div class="aa-item-tile-sub">${shortStat}</div>
@@ -1962,20 +1991,83 @@ function renderPrepHub() {
       renderPrepHub();
     };
   });
-  root.querySelectorAll("[data-sell-uid]").forEach((b) => {
+  root.querySelectorAll("[data-sell-id]").forEach((b) => {
     b.onclick = () => {
-      const uid = b.dataset.sellUid;
-      if (Object.values(profile.equipped).includes(uid)) return;
-      const idx = (profile.gearBag || []).findIndex((x) => x.uid === uid);
-      if (idx < 0) return;
-      const inst = profile.gearBag[idx];
-      const g = getGearById(inst.id);
-      const val = getSalvageValue(g, inst.lv);
-      profile.gearBag.splice(idx, 1);
-      profile.coins += val;
-      saveProfile();
-      showToast(`💰 ขาย ${g?.name || "อุปกรณ์"} ได้ +${val} เหรียญ`);
-      renderPrepHub();
+      const gId = b.dataset.sellId;
+      const g = getGearById(gId);
+      if (!g) return;
+      const eqSet = new Set(Object.values(profile.equipped || {}));
+      // Sort lowest-level unequipped copies first so player's best upgraded piece is protected!
+      const sellable = (profile.gearBag || [])
+        .filter((x) => x.id === gId && !eqSet.has(x.uid))
+        .sort((a, b2) => (a.lv || 0) - (b2.lv || 0));
+      if (!sellable.length) return;
+
+      const execSell = (qty) => {
+        const take = sellable.slice(0, Math.max(1, Math.min(qty, sellable.length)));
+        const uidSet = new Set(take.map((x) => x.uid));
+        let totalVal = 0;
+        for (const item of take) totalVal += getSalvageValue(g, item.lv || 0);
+        profile.gearBag = (profile.gearBag || []).filter((x) => !uidSet.has(x.uid));
+        profile.coins += totalVal;
+        saveProfile();
+        showToast(`💰 ขาย ${g.name} ×${take.length} ชิ้น ได้ +${totalVal.toLocaleString()} เหรียญ`);
+        renderPrepHub();
+      };
+
+      if (sellable.length === 1) {
+        execSell(1);
+        return;
+      }
+
+      // Multi-quantity Sell Modal
+      root.querySelector("#aa-confirm-modal")?.remove();
+      const maxQ = sellable.length;
+      let curQ = maxQ;
+      const calcVal = (n) => sellable.slice(0, n).reduce((s, it) => s + getSalvageValue(g, it.lv || 0), 0);
+      const wrap = document.createElement("div");
+      wrap.id = "aa-confirm-modal";
+      wrap.className = "aa-confirm-overlay";
+      wrap.innerHTML = `
+        <div class="aa-confirm-box">
+          <img class="aa-confirm-ico" src="${esc(g.img)}" alt="">
+          <div class="aa-confirm-title">ขาย ${esc(g.name)}</div>
+          <div class="aa-confirm-desc">มีจำนวนที่ขายได้ทั้งหมด <b style="color:#7dd3fc;">${maxQ} ชิ้น</b> (เลือกจำนวนที่ต้องการขาย)</div>
+          <div class="aa-sell-qty-row">
+            <button type="button" class="aa-sell-step" id="sell-dec">−</button>
+            <div style="min-width:110px;text-align:center;">
+              <div id="sell-qty-lbl" style="font-size:18px;font-weight:900;color:#fde047;">${curQ} ชิ้น</div>
+              <div id="sell-val-lbl" style="font-size:12px;font-weight:800;color:#4ade80;">+${calcVal(curQ).toLocaleString()} 💰</div>
+            </div>
+            <button type="button" class="aa-sell-step" id="sell-inc">+</button>
+          </div>
+          <input type="range" id="sell-range" min="1" max="${maxQ}" value="${curQ}" style="width:100%;accent-color:#f59e0b;margin-bottom:8px;">
+          <div class="aa-sell-presets">
+            <button type="button" data-sq="1">1 ชิ้น</button>
+            <button type="button" data-sq="${Math.max(1, Math.floor(maxQ / 2))}">ครึ่งหนึ่ง (${Math.max(1, Math.floor(maxQ / 2))})</button>
+            <button type="button" data-sq="${maxQ}">ทั้งหมด (${maxQ})</button>
+          </div>
+          <div class="aa-confirm-btns">
+            <button type="button" class="aa-act-btn purple" id="aa-cfm-no">ยกเลิก</button>
+            <button type="button" class="aa-act-btn green" id="aa-cfm-yes">ขาย ${curQ} ชิ้น</button>
+          </div>
+        </div>
+      `;
+      const syncModal = () => {
+        wrap.querySelector("#sell-qty-lbl").textContent = `${curQ} ชิ้น`;
+        wrap.querySelector("#sell-val-lbl").textContent = `+${calcVal(curQ).toLocaleString()} 💰`;
+        wrap.querySelector("#sell-range").value = String(curQ);
+        wrap.querySelector("#aa-cfm-yes").textContent = `ขาย ${curQ} ชิ้น`;
+      };
+      wrap.querySelector("#sell-dec").onclick = () => { curQ = Math.max(1, curQ - 1); syncModal(); };
+      wrap.querySelector("#sell-inc").onclick = () => { curQ = Math.min(maxQ, curQ + 1); syncModal(); };
+      wrap.querySelector("#sell-range").oninput = (ev) => { curQ = Number(ev.target.value) || 1; syncModal(); };
+      wrap.querySelectorAll("[data-sq]").forEach((pb) => {
+        pb.onclick = () => { curQ = Math.max(1, Math.min(maxQ, Number(pb.dataset.sq) || 1)); syncModal(); };
+      });
+      wrap.querySelector("#aa-cfm-no").onclick = () => wrap.remove();
+      wrap.querySelector("#aa-cfm-yes").onclick = () => { wrap.remove(); execSell(curQ); };
+      (root.querySelector(".aa-stage") || root).appendChild(wrap);
     };
   });
   root.querySelectorAll("[data-up-uid]").forEach((b) => {
@@ -2996,7 +3088,7 @@ function startArena(mode) {
     } else if (l.type === "ticket") {
       battle.runTickets += l.val;
       addPopup(hero.x, hero.y - 108, `+${l.val}🎟️ ตั๋วตีบวก!`, "#e879f9", 16);
-    } else if (l.type === "gear" && l.gear) {
+    } else if (l.type === "gear" && l.gear && l.gear.slot !== "pet") {
       battle.runDrops.push(l.gear);
       addPopup(hero.x, hero.y - 114, `🎁 ${l.gear.name}`, TIER_COLORS[l.gear.tier]?.text || "#fde047", 15);
     }

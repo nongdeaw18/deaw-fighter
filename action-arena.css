@@ -367,6 +367,31 @@ html, body {
   pointer-events: none;
 }
 .aa-tile-tr.eq { background: rgba(21, 128, 61, 0.92); color: #dcfce7; border-color: #4ade80; }
+.aa-tile-qty {
+  position: absolute; bottom: 26px; right: 3px;
+  padding: 0 5px; border-radius: 999px;
+  font-size: 9px; font-weight: 900; line-height: 1.35;
+  background: rgba(2, 6, 23, 0.92); color: #7dd3fc; border: 1px solid #38bdf8;
+  pointer-events: none;
+}
+.aa-sell-qty-row {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin: 10px 0 8px;
+}
+.aa-sell-step {
+  width: 34px; height: 34px; border-radius: 9px; border: 1.5px solid #f59e0b;
+  background: rgba(30, 41, 59, 0.95); color: #fde047; font-size: 18px; font-weight: 900;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.aa-sell-step:active { transform: scale(0.94); }
+.aa-sell-presets {
+  display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 10px;
+}
+.aa-sell-presets button {
+  padding: 4px 10px; border-radius: 8px; border: 1px solid #475569;
+  background: rgba(15, 23, 42, 0.9); color: #e2e8f0; font-size: 11px; font-weight: 800; cursor: pointer;
+}
+.aa-sell-presets button:hover { border-color: #facc15; color: #fde047; }
 .aa-detail-bar {
   display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 8px;
   padding: 7px 9px; border-radius: 10px; margin-bottom: 7px;
