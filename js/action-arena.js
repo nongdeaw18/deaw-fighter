@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.30 Beta";
+const GAME_VER = "High School Fighter V.1.31 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2863,6 +2863,7 @@ function startArena(mode) {
     if (!battle?.running || hero.jumpCd > 0 || hero.z > 0 || hero.hp <= 0) return;
     hero.vz = 420;
     hero.jumpCd = 1.1;
+    hero.beamLockTimer = 0;
     hero.state = "jump";
     hero.stateTimer = 0.38;
   };
@@ -3064,12 +3065,19 @@ function startArena(mode) {
     battle.joyY = dy / maxR;
     thumbEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   };
-  const resetJoy = () => {
+  const resetJoy = (e) => {
+    if (e && e.pointerId != null && joyPid != null && e.pointerId !== joyPid) return;
     joyPid = null;
     if (battle) { battle.joyX = 0; battle.joyY = 0; }
     thumbEl.style.transform = "translate(-50%, -50%)";
   };
-  joyEl.addEventListener("pointerdown", (e) => { joyPid = e.pointerId; joyEl.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+  joyEl.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (joyPid != null) return;
+    joyPid = e.pointerId;
+    try { joyEl.setPointerCapture(e.pointerId); } catch {}
+    updateJoy(e.clientX, e.clientY);
+  });
   joyEl.addEventListener("pointermove", (e) => { if (e.pointerId === joyPid) updateJoy(e.clientX, e.clientY); });
   joyEl.addEventListener("pointerup", resetJoy);
   joyEl.addEventListener("pointercancel", resetJoy);
@@ -3094,13 +3102,19 @@ function startArena(mode) {
   atkBtn.addEventListener("pointerup", releaseCharge);
   atkBtn.addEventListener("pointercancel", releaseCharge);
 
-  root.querySelector("#btn-act-dash").onclick = triggerDash;
-  root.querySelector("#btn-act-jump").onclick = triggerJump;
-  root.querySelector("#btn-act-stand").onclick = triggerGuardian;
-  root.querySelector("#btn-act-pet").onclick = triggerPet;
-  root.querySelector("#btn-act-item").onclick = triggerItem;
-  const ltBtn = root.querySelector("#btn-act-luangta");
-  if (ltBtn) ltBtn.onclick = triggerLuangta;
+  // Use instant multi-touch pointerdown so Dash / Jump / Skills fire simultaneously while steering the Joystick!
+  const bindActionTap = (sel, fn) => {
+    const el = root.querySelector(sel);
+    if (!el) return;
+    el.style.touchAction = "none";
+    el.addEventListener("pointerdown", (ev) => { ev.preventDefault(); fn(); });
+  };
+  bindActionTap("#btn-act-dash", triggerDash);
+  bindActionTap("#btn-act-jump", triggerJump);
+  bindActionTap("#btn-act-stand", triggerGuardian);
+  bindActionTap("#btn-act-pet", triggerPet);
+  bindActionTap("#btn-act-item", triggerItem);
+  bindActionTap("#btn-act-luangta", triggerLuangta);
   const rallyBtn = root.querySelector("#btn-act-rally");
   if (rallyBtn) {
     rallyBtn.onclick = () => {
@@ -3446,6 +3460,16 @@ function startArena(mode) {
       const wSpd = battle.weather?.spdMult || 1;
       if (hero.dashTime > 0) {
         hero.dashTime -= dt;
+        // Allow real-time steering during Dash with Joystick or WASD!
+        if (mlen > 0.12) {
+          const blend = Math.min(1, dt * 14);
+          hero.dashDirX += (mx - hero.dashDirX) * blend;
+          hero.dashDirY += (my - hero.dashDirY) * blend;
+          const dl = Math.hypot(hero.dashDirX, hero.dashDirY) || 1;
+          hero.dashDirX /= dl;
+          hero.dashDirY /= dl;
+          if (Math.abs(hero.dashDirX) > 0.08) hero.facing = hero.dashDirX >= 0 ? 1 : -1;
+        }
         hero.x += hero.dashDirX * 640 * dt;
         hero.y += hero.dashDirY * 440 * dt;
       } else if (hero.isCharging || hero.beamLockTimer > 0) {
