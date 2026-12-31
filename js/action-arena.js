@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.44 Beta";
+const GAME_VER = "High School Fighter V.1.45 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2395,7 +2395,7 @@ function startArena(mode) {
   lightCanvas.width = ARENA_W;
   lightCanvas.height = ARENA_H;
   const lightCtx = lightCanvas.getContext("2d");
-  let lastLightX = -9999, lastLightY = -9999, lastLightR = -1, lastLightNight = null;
+  let lastLightX = -9999, lastLightY = -9999, lastLightR = -1, lastLightNight = null, lastLightBlind = null;
   let bgPattern = null;
   let bgPatternSrc = "";
 
@@ -2982,7 +2982,8 @@ function startArena(mode) {
 
   const getHeroVision = () => {
     const nightMult = battle.isNight ? 0.8 : 1.0;
-    return hero.visionRadius * nightMult * (battle.weather?.visionMult || 1);
+    const blindMult = hero.blindTimer > 0 ? 0.5 : 1.0;
+    return hero.visionRadius * nightMult * blindMult * (battle.weather?.visionMult || 1);
   };
 
   const findNearestEnemy = (fromX, fromY, maxDist = 9999) => {
@@ -4701,15 +4702,16 @@ function startArena(mode) {
       }
     }
 
-    // Smoothly lerp spotlight scale (Wave Transition close -> Intro Reveal / Blind 46% -> Full 100%)
+    // Smoothly lerp spotlight scale (Wave Transition close -> Blind 50% (half!) -> Intro 50% -> Full 100%)
+    const isBlinded = hero.blindTimer > 0;
     const targetLightScale = battle.stageTrans
       ? 0.0
-      : hero.blindTimer > 0
-        ? 0.46
+      : isBlinded
+        ? 0.50
         : battle.introRevealTimer > 0
-          ? 0.46
+          ? 0.50
           : 1.0;
-    const lerpSpd = battle.stageTrans ? 9.5 : 4.0;
+    const lerpSpd = battle.stageTrans ? 9.5 : 4.5;
     battle.lightScale += (targetLightScale - battle.lightScale) * Math.min(1, dt * lerpSpd);
 
     /* ---- Render 2.5D World on Canvas with HERO-CENTERED CAMERA ---- */
@@ -4719,8 +4721,8 @@ function startArena(mode) {
     ctx.fillStyle = "#141418";
     ctx.fillRect(0, 0, ARENA_W, ARENA_H);
     const flicker = Math.sin(ts * 0.0032) * LIGHT_FLICKER_AMP;
-    const isDayClear = !battle.isNight && !battle.stageTrans && !(hero.blindTimer > 0) && !(battle.introRevealTimer > 0) && battle.lightScale > 0.96;
-    const dayNightScale = battle.isNight ? 0.88 : 1.16;
+    const isDayClear = !battle.isNight && !battle.stageTrans && !isBlinded && !(battle.introRevealTimer > 0) && battle.lightScale > 0.96;
+    const dayNightScale = battle.isNight ? 0.92 : 1.0;
     const outerR = Math.round(Math.max(0, (LIGHT_OUTER_RADIUS + flicker) * battle.lightScale * dayNightScale));
     const inLight = (x, y, pad = 20) => isDayClear || Math.hypot(x - hero.x, y - hero.y) <= outerR * 0.94 + pad;
     const lightFade = (x, y) => {
@@ -5105,34 +5107,26 @@ function startArena(mode) {
 
     ctx.restore();
 
-    // Cached Radial Light Radius / Darkness Overlay (Day = normal clear picture; Night / Blind / Transition = dark filter!)
+    // Cached Radial Light Circle with Deep Black Surround (Day = clear; Night & Blind = crisp light circle + black surround, Blind = 50% radius!)
     const hx = hero.x - camX;
     const hy = hero.y - camY - 24;
     if (!isDayClear) {
-      if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 3 || lastLightNight !== battle.isNight) {
+      if (Math.abs(hx - lastLightX) > 4 || Math.abs(hy - lastLightY) > 4 || Math.abs(outerR - lastLightR) > 3 || lastLightNight !== battle.isNight || lastLightBlind !== isBlinded) {
         lastLightX = hx;
         lastLightY = hy;
         lastLightR = outerR;
         lastLightNight = battle.isNight;
+        lastLightBlind = isBlinded;
         lightCtx.clearRect(0, 0, ARENA_W, ARENA_H);
         if (outerR < 8) {
-          lightCtx.fillStyle = "rgba(5, 5, 10, 1)";
-        } else if (battle.isNight) {
-          const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-          lg.addColorStop(0.0, "rgba(6, 10, 26, 0.12)");
-          lg.addColorStop(0.35, "rgba(5, 9, 24, 0.22)");
-          lg.addColorStop(0.62, "rgba(4, 7, 20, 0.48)");
-          lg.addColorStop(0.86, "rgba(3, 5, 16, 0.68)");
-          lg.addColorStop(1.0, "rgba(3, 5, 14, 0.74)");
-          lightCtx.fillStyle = lg;
+          lightCtx.fillStyle = "rgba(4, 4, 8, 1)";
         } else {
-          // Daytime Intro Spotlight / Blind / Transition curtain (semi-transparent outer edge so monster silhouettes stay faintly visible!)
           const lg = lightCtx.createRadialGradient(hx, hy, 0, hx, hy, outerR);
-          lg.addColorStop(0.0, "rgba(5, 5, 10, 0)");
-          lg.addColorStop(0.35, "rgba(5, 5, 10, 0)");
-          lg.addColorStop(0.65, "rgba(5, 5, 10, 0.36)");
-          lg.addColorStop(0.88, "rgba(5, 5, 10, 0.64)");
-          lg.addColorStop(1.0, "rgba(5, 5, 10, 0.76)");
+          lg.addColorStop(0.0, "rgba(4, 4, 8, 0)");
+          lg.addColorStop(0.42, "rgba(4, 4, 8, 0.04)");
+          lg.addColorStop(0.68, "rgba(4, 4, 8, 0.56)");
+          lg.addColorStop(0.88, isBlinded ? "rgba(4, 4, 8, 0.94)" : "rgba(4, 4, 8, 0.88)");
+          lg.addColorStop(1.0, isBlinded ? "rgba(4, 4, 8, 0.98)" : "rgba(4, 4, 8, 0.95)");
           lightCtx.fillStyle = lg;
         }
         lightCtx.fillRect(0, 0, ARENA_W, ARENA_H);
