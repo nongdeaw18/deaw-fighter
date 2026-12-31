@@ -229,7 +229,7 @@ export const ELEMENTS = {
   "": { id: "", name: "ไร้ธาตุ", icon: "⚪", color: "#cbd5e1" },
   fire: { id: "fire", name: "ไฟ", icon: "🔥", color: "#f97316", beats: "wind", losesTo: "water" },
   water: { id: "water", name: "น้ำ", icon: "💧", color: "#38bdf8", beats: "fire", losesTo: "earth" },
-  earth: { id: "earth", name: "ดิน", icon: "🪨", color: "#d97706", beats: "water", losesTo: "wind" },
+  earth: { id: "earth", name: "ดิน", icon: "⛰️", color: "#d97706", beats: "water", losesTo: "wind" },
   wind: { id: "wind", name: "ลม", icon: "🌪️", color: "#4ade80", beats: "earth", losesTo: "fire" },
   light: { id: "light", name: "แสง", icon: "✨", color: "#fde047", beats: "dark", losesTo: "dark" },
   dark: { id: "dark", name: "มืด", icon: "🌑", color: "#a855f7", beats: "light", losesTo: "light" },

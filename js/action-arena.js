@@ -30,14 +30,14 @@ import {
   getClassById,
   getGuardianById,
   rollDrop,
-} from "./drop-catalog.js?v=22";
+} from "./drop-catalog.js?v=23";
 import { getTitleForLevel, getTitleTierForWave, rollRandomTitleForTier } from "./titles.js?v=2";
 import * as store from "./store.js?v=20261229c";
 import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInviteUrl, pushOnlineLb, fetchOnlineLb, fetchAdminConfig, loadLocalAdminConfig } from "./online-rooms.js?v=3";
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.41 Beta";
+const GAME_VER = "High School Fighter V.1.42 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -1541,8 +1541,8 @@ function renderPrepHub() {
               ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
               ${g.isSpirit ? `<span style="font-size:9.5px;color:#facc15;">🐾เพื่อนผู้พิทักษ์</span>` : ""}
             </div>
-            <div style="font-size:10px;color:#cbd5e1;">${statTxt}</div>
-            ${affixTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(affixTxt)}</div>` : ""}
+            <div style="font-size:10.5px;color:#e2e8f0;margin-top:1px;">${statTxt}</div>
+            ${affixTxt ? `<div style="font-size:11.5px;color:#e0f2fe;font-weight:800;line-height:1.35;margin-top:2px;text-shadow:0 1px 2px #000;">✦ ${esc(affixTxt)}</div>` : ""}
           </div>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
             ${lv < MAX_UPGRADE ? `
@@ -1650,13 +1650,12 @@ function renderPrepHub() {
       // Show Spirit Companions (purchasable in สหกรณ์, never drop!)
       bossEntries = GEAR_CATALOG.filter((x) => x.slot === "pet" && x.isSpirit)
         .map((g) => ({ key: `gear:${g.id}`, kind: "gear", g, isV2: false }));
-    } else if (shopSub === "guardian") {
-      for (const it of ITEM_CATALOG.filter((x) => x.cat === "guardian")) {
-        shopEntries.push({ key: `book:${it.id}`, kind: "book", it });
-      }
     } else {
       for (const it of ITEM_CATALOG.filter((x) => x.cat !== "guardian")) {
         shopEntries.push({ key: `item:${it.id}`, kind: "item", it });
+      }
+      for (const it of ITEM_CATALOG.filter((x) => x.cat === "guardian")) {
+        shopEntries.push({ key: `book:${it.id}`, kind: "book", it });
       }
     }
 
@@ -1708,8 +1707,8 @@ function renderPrepHub() {
                 <span class="aa-rarity-tag" style="color:${tc.text};background:${tc.bg};border-color:${tc.border};">${tc.name}</span>
                 ${elObj ? `<span style="font-size:10px;color:${elObj.color};">[${elObj.icon}ธาตุ${elObj.name}]</span>` : `<span style="font-size:10px;color:${ln.color};">[${ln.icon}${ln.name}]</span>`}
               </div>
-              <div style="font-size:10px;color:#cbd5e1;">${statTxt}</div>
-              ${innTxt ? `<div style="font-size:9.5px;color:#7dd3fc;font-weight:800;">✦ ${esc(innTxt)}</div>` : ""}
+              <div style="font-size:10.5px;color:#e2e8f0;margin-top:1px;">${statTxt}</div>
+              ${innTxt ? `<div style="font-size:11.5px;color:#e0f2fe;font-weight:800;line-height:1.35;margin-top:2px;text-shadow:0 1px 2px #000;">✦ ${esc(innTxt)}</div>` : ""}
             </div>
             ${actionHtml}
           </div>`;
@@ -1806,7 +1805,7 @@ function renderPrepHub() {
     bodyHtml = `
       <div class="aa-prep-fixed">
         <div class="aa-subtabs">
-          ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["guardian", "📚 ครูผู้พิทักษ์"], ["items", "🧪 ยา/ไอเทม"]].map(([k, lbl]) => `
+          ${[["gear", "⚔️ อุปกรณ์"], ["stones", "💎 หินธาตุ"], ["pets", "🐾 สัตว์เลี้ยง"], ["items", "🧪 ไอเทม"]].map(([k, lbl]) => `
             <button type="button" class="aa-subtab ${shopSub === k ? "active" : ""}" data-ssub="${k}">${lbl}</button>
           `).join("")}
         </div>
