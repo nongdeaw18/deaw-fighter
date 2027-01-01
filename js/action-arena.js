@@ -37,7 +37,7 @@ import { createRoomManager, isOnlineConfigured, getInviteCodeFromUrl, buildInvit
 
 const STORAGE_KEY = "dsf_action_profile_v1";
 const LB_KEY = "dsf_action_leaderboard_v1";
-const GAME_VER = "High School Fighter V.1.52 Beta";
+const GAME_VER = "High School Fighter V.1.54 Beta";
 let ADMIN_RULES = { waveGoalBase: 90, waveGoalStep: 30, nightMult: 1.25, bossBeamPct: 0.625 };
 const getWaveGoal = (tier) => (ADMIN_RULES.waveGoalBase || 90) + (Math.max(1, tier) - 1) * (ADMIN_RULES.waveGoalStep || 30);
 
@@ -2476,7 +2476,7 @@ function startArena(mode) {
           </button>
         </div>
         <div class="aa-ally-hud-list" id="aa-ally-hud-list"></div>
-        ${(mode === "coop" && coopTeamSize > 1) || (mode === "boss" && bossTeamSize > 1) || (mode === "pvp" && pvpAllyCount > 1) ? `
+        ${(mode === "coop" && (coopTeamSize > 1 || Boolean(roomMgr.getCode()))) || (mode === "boss" && (bossTeamSize > 1 || Boolean(roomMgr.getCode()))) || (mode === "pvp" && pvpAllyCount > 1) ? `
           <button type="button" class="aa-rally-btn" id="btn-act-rally" aria-label="รวมพล">
             <img src="./assets/ui/school-pack/med-green-1.png" alt="รวมพล">
             <span class="aa-rally-txt" id="aa-rally-txt">รวมพล</span>
@@ -2707,6 +2707,7 @@ function startArena(mode) {
 
   // Spawn Online Room Teammates first (if in an online room), then fill remaining slots with AI Allies!
   rallyCd = 0; rallyCount = 0; rallyTriggered = false;
+  lastSeenRallyAt = roomMgr.getRoom()?.rallyAt || 0;
   const rmNow = roomMgr.getCode() ? roomMgr.getRoom() : null;
   const myRoomId = roomMgr.getMyId();
   const myRoomTeam = rmNow?.members?.[myRoomId]?.team || "A";
@@ -3249,8 +3250,9 @@ function startArena(mode) {
     const vExp = e.variant?.expMult || 1.0;
     const baseCoin = e.role === "boss" ? 160 : e.role === "miniboss" ? 65 : 22;
     const nightReward = battle.isNight ? 1.25 : 1.0;
-    const coins = Math.round(baseCoin * mult * vCoin * nightReward);
-    const expGain = Math.round((e.role === "boss" ? 120 : e.role === "miniboss" ? 55 : 22) * mult * vExp * (hero.expMult || 1) * nightReward);
+    const tierRewardScale = 1 + Math.max(0, (battle.dangerTier || 1) - 1) * 0.22;
+    const coins = Math.round(baseCoin * mult * vCoin * nightReward * tierRewardScale);
+    const expGain = Math.round((e.role === "boss" ? 120 : e.role === "miniboss" ? 55 : 22) * mult * vExp * (hero.expMult || 1) * nightReward * tierRewardScale);
     battle.score += Math.round((e.role === "boss" ? 280 : e.role === "miniboss" ? 120 : 40) * vCoin);
     // Diablo 2–style live EXP & Level Up!
     profile.exp = (profile.exp || 0) + expGain;
@@ -3800,17 +3802,18 @@ function startArena(mode) {
   bindActionTap("#btn-act-item", () => triggerItem(1));
   bindActionTap("#btn-act-item2", () => triggerItem(2));
   bindActionTap("#btn-act-luangta", triggerLuangta);
-  const rallyBtn = root.querySelector("#btn-act-rally");
-  if (rallyBtn) {
-    rallyBtn.onclick = () => {
-      if (!battle?.running || rallyCd > 0 || rallyTriggered) return;
-      rallyTriggered = true;
-      rallyCount = 3.0;
-      rallyBtn.classList.add("counting");
-      if (roomMgr.getCode()) roomMgr.triggerRally();
-      showBanner("🔥 รวมพล! 3...", true);
-    };
-  }
+  const triggerRallyAction = () => {
+    if (!battle?.running || hero.hp <= 0) return;
+    if (rallyTriggered) return;
+    if (rallyCd > 0) { showToast(`รวมพล คูลดาวน์อีก ${Math.ceil(rallyCd)} วิ`); return; }
+    rallyTriggered = true;
+    rallyCount = 3.0;
+    lastSeenRallyAt = Date.now() + 2000;
+    root.querySelector("#btn-act-rally")?.classList.add("counting");
+    if (roomMgr.getCode()) roomMgr.triggerRally();
+    showBanner("🔥 รวมพล! 3...", true);
+  };
+  bindActionTap("#btn-act-rally", triggerRallyAction);
   root.querySelector("#aa-btn-exit").onclick = () => finishBattle(false, true);
 
   const onKeyDown = (e) => {
@@ -3844,6 +3847,23 @@ function startArena(mode) {
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", onBlur);
+  };
+
+  const triggerStageTransition = (nextTier) => {
+    if (!battle || battle.stageTrans) return;
+    battle.portal = null;
+    hero.invuln = Math.max(hero.invuln, 1.4);
+    battle.stageTrans = { phase: "closing", t: 0.45, nextTier };
+    const trEl = root.querySelector("#aa-stage-trans");
+    const trTxt = root.querySelector("#aa-stage-trans-txt");
+    if (trTxt) {
+      trTxt.textContent = nextTier % 50 === 0
+        ? `👑 LV.${nextTier} · ครูเดียวเดอะลาสบอส!`
+        : nextTier % 10 === 0
+          ? `👑 เข้าสู่เวฟบอส · LV.${nextTier}`
+          : `⚔️ เข้าสู่เวฟ LV.${nextTier}`;
+    }
+    if (trEl) trEl.classList.add("show");
   };
 
   /* ---- Update & Render Loop (60 FPS) ---- */
@@ -4106,13 +4126,36 @@ function startArena(mode) {
               const target = battle.enemies.find((x) => x.hp > 0 && x.role === "boss") || battle.enemies.find((x) => x.hp > 0);
               if (target) hurtEnemy(target, hit.dmg || 12, "", "normal", false, 0, 0);
               roomMgr.clearHit(hid);
+            } else if (hit.type === "portal_enter" && roomMgr.getIsHost() && (mode === "coop" || mode === "boss")) {
+              processedHits.add(hid);
+              roomMgr.clearHit(hid);
+              const nt = Math.max(battle.dangerTier + 1, Number(hit.nextTier) || (battle.dangerTier + 1));
+              roomMgr.syncWorld({ wave: nt, waveKills: 0, portal: null });
+              triggerStageTransition(nt);
             }
           }
         }
-        // Sync wave kills from Host to Guest in Co-op
+        // Sync wave kills, shared Flag portal, and stage transitions from Host to Guest in Co-op / Boss Hunt!
         if (!roomMgr.getIsHost() && rm?.world && (mode === "coop" || mode === "boss")) {
           if (typeof rm.world.waveKills === "number" && rm.world.waveKills > battle.waveKills) {
             battle.waveKills = rm.world.waveKills;
+          }
+          if (mode === "coop") {
+            if (typeof rm.world.wave === "number" && rm.world.wave > battle.dangerTier && !battle.stageTrans) {
+              triggerStageTransition(rm.world.wave);
+            } else if (rm.world.portal && !battle.portal && !battle.stageTrans) {
+              battle.enemies.length = 0;
+              battle.waveKills = Math.max(battle.waveKills || 0, getWaveGoal(battle.dangerTier));
+              battle.portal = { x: rm.world.portal.x, y: rm.world.portal.y, animT: 0 };
+              showBanner("🚩 จงค้นหาธงผู้พิชิต! (ใครแตะก่อนก็ไปด่านถัดไปได้ทันที)", true);
+            }
+          } else if (mode === "boss") {
+            if (typeof rm.world.wave === "number" && rm.world.wave > (profile.bossLevel || 1)) {
+              profile.bossLevel = rm.world.wave;
+              battle.enemies.length = 0;
+              battle.bossNextDelay = 0;
+              spawnWave(profile.bossLevel);
+            }
           }
         }
         roomSyncTimer += dt;
@@ -4122,9 +4165,13 @@ function startArena(mode) {
         }
         if (roomMgr.getIsHost() && (mode === "coop" || mode === "boss")) {
           worldSyncTimer += dt;
-          if (worldSyncTimer >= 0.65) {
+          if (worldSyncTimer >= 0.55) {
             worldSyncTimer = 0;
-            roomMgr.syncWorld({ wave: battle.dangerTier, waveKills: battle.waveKills });
+            roomMgr.syncWorld({
+              wave: mode === "boss" ? (profile.bossLevel || 1) : battle.dangerTier,
+              waveKills: battle.waveKills,
+              portal: battle.portal ? { x: Math.round(battle.portal.x), y: Math.round(battle.portal.y) } : null,
+            });
           }
         }
       }
@@ -4141,6 +4188,15 @@ function startArena(mode) {
           root.querySelector("#btn-act-rally")?.classList.remove("counting");
           showBanner("⚡ รวมพลปลดปล่อยสกิลทั้งทีม!!", true);
           battle.shake = 18;
+          // Pull AI allies to hero for unified team strike!
+          for (let ai = 0; ai < (battle.allies || []).length; ai++) {
+            const al = battle.allies[ai];
+            if (al && !al.isRemote && al.hp > 0) {
+              al.x = Math.max(WALK_LEFT, Math.min(WALK_RIGHT, hero.x - hero.facing * (48 + ai * 26)));
+              al.y = Math.max(WALK_TOP, Math.min(WALK_BOTTOM, hero.y + (ai % 2 === 0 ? -36 : 36)));
+              al.state = "skill";
+            }
+          }
           battle.guardianFx = { x: hero.x - hero.facing * 48, y: hero.y, life: 1.3, maxLife: 1.3, r: 420, color: "#fde047", powerStrip: battle.guardianPowerStrip || null };
           const totalTeamDmg = (guardian.power + hero.atk * 2.1) * (1 + (battle.allies?.length || 0) * 0.45);
           for (const e of battle.enemies) {
@@ -4843,6 +4899,9 @@ function startArena(mode) {
               const px = WALK_LEFT + 140 + Math.random() * (WALK_RIGHT - WALK_LEFT - 280);
               const py = WALK_TOP + 120 + Math.random() * (WALK_BOTTOM - WALK_TOP - 240);
               battle.portal = { x: px, y: py, animT: 0 };
+              if (roomMgr.getCode() && roomMgr.getIsHost()) {
+                roomMgr.syncWorld({ wave: battle.dangerTier, waveKills: battle.waveKills, portal: { x: Math.round(px), y: Math.round(py) } });
+              }
               showBanner("🚩 จงค้นหาธงผู้พิชิต!", true);
             }
           } else {
@@ -4885,24 +4944,19 @@ function startArena(mode) {
           }
         }
 
-        // Update active portal & trigger smooth Spotlight Wave Transition when player touches Flag!
-        if (battle.portal && !battle.stageTrans && (battle.waveKills || 0) >= waveGoal && aliveCount === 0) {
+        // Update active portal & trigger smooth Spotlight Wave Transition when ANY player touches Flag!
+        if (battle.portal && !battle.stageTrans) {
           battle.portal.animT += dt;
-          if (Math.hypot(hero.x - battle.portal.x, hero.y - battle.portal.y) < 76) {
+          if (Math.hypot(hero.x - battle.portal.x, hero.y - battle.portal.y) < 82) {
             const nextTier = battle.dangerTier + 1;
-            battle.portal = null;
-            hero.invuln = Math.max(hero.invuln, 1.4);
-            battle.stageTrans = { phase: "closing", t: 0.45, nextTier };
-            const trEl = root.querySelector("#aa-stage-trans");
-            const trTxt = root.querySelector("#aa-stage-trans-txt");
-            if (trTxt) {
-              trTxt.textContent = nextTier % 50 === 0
-                ? `👑 LV.${nextTier} · ครูเดียวเดอะลาสบอส!`
-                : nextTier % 10 === 0
-                  ? `👑 เข้าสู่เวฟบอส · LV.${nextTier}`
-                  : `⚔️ เข้าสู่เวฟ LV.${nextTier}`;
+            if (roomMgr.getCode()) {
+              if (roomMgr.getIsHost()) {
+                roomMgr.syncWorld({ wave: nextTier, waveKills: 0, portal: null });
+              } else {
+                roomMgr.pushHit({ type: "portal_enter", nextTier });
+              }
             }
-            if (trEl) trEl.classList.add("show");
+            triggerStageTransition(nextTier);
           }
         }
         if (battle.stageTrans) {
